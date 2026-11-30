@@ -1,4 +1,5 @@
 import 'server-only';
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 
 export const mediaPageSize = 24;
@@ -16,6 +17,11 @@ export interface MediaVersion {
   size_bytes: number;
   created_by: string;
   created_at: string;
+}
+
+/** Network and 5xx auth failures are retryable; anything else (revoked or missing session) means sign in again. */
+function isTransportAuthError(error: { status?: number }) {
+  return isAuthRetryableFetchError(error) || error.status === 0 || (error.status ?? 0) >= 500;
 }
 
 export const mediaVersionPageSize = 24;
@@ -39,8 +45,8 @@ export async function getMediaVersions(assetId: string, page = 1): Promise<Media
   try {
     const supabase = await createClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (authError) return { status: 'error', authenticated: null, code: 'auth_error', items: [], page, pageSize: mediaVersionPageSize, total: 0, totalPages: 0 };
-    if (!user) {
+    if (authError && isTransportAuthError(authError)) return { status: 'error', authenticated: null, code: 'auth_error', items: [], page, pageSize: mediaVersionPageSize, total: 0, totalPages: 0 };
+    if (authError || !user) {
       authenticated = false;
       return { status: 'unauthenticated', authenticated: false, items: [], page, pageSize: mediaVersionPageSize, total: 0, totalPages: 0 };
     }
