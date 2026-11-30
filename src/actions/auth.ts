@@ -28,11 +28,17 @@ function isTransportError(error: unknown): boolean {
   return typeof status === 'number' && (status === 0 || status >= 500);
 }
 
+function passwordsMismatch(formData: FormData, password: string) {
+  const confirm = formData.get('passwordConfirm');
+  return confirm !== null && String(confirm) !== password;
+}
+
 function credentials(formData: FormData) {
   const email = String(formData.get('email') || '').trim().toLowerCase();
   const password = String(formData.get('password') || '');
   if (!/^\S+@\S+\.\S+$/.test(email)) return { error: 'msg.auth.invalidEmail' };
   if (password.length < 8) return { error: 'msg.auth.passwordTooShort' };
+  if (passwordsMismatch(formData, password)) return { error: 'msg.auth.passwordMismatch' };
   return { email, password };
 }
 
@@ -87,6 +93,7 @@ export async function requestPasswordReset(_: AuthState, formData: FormData): Pr
 export async function updatePassword(_: AuthState, formData: FormData): Promise<AuthState> {
   const password = String(formData.get('password') || '');
   if (password.length < 8) return { error: 'msg.auth.passwordTooShort' };
+  if (passwordsMismatch(formData, password)) return { error: 'msg.auth.passwordMismatch' };
   const supabase = await getAuthClient();
   if (!supabase) return { error: configurationMessage };
   try {
