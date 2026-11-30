@@ -118,4 +118,12 @@ do $$ declare fixture_job_id uuid; begin
   if (select reserved_micro_usd from private.generation_budget_daily where bucket_user='11111111-1111-4111-8111-111111111111' and usage_day=(clock_timestamp() at time zone 'UTC')::date)<>0 then
     raise exception 'Revoked request retained generation budget reservation'; end if;
 end $$;
+reset role;
+update public.generation_jobs set attempt_count=10000,status='queued',dispatch_state='queued',next_attempt_at=clock_timestamp()-interval '1 second',lease_token=null,lease_until=null
+  where id=(select id from public.generation_jobs where status='queued' and dispatch_state='queued' order by created_at limit 1);
+set local role service_role;
+do $$ begin
+  perform * from public.claim_generation_jobs(8);
+  if exists(select 1 from public.generation_jobs where attempt_count>10000) then raise exception 'Claim exceeded attempt cap'; end if;
+end $$;
 rollback;
