@@ -8,7 +8,9 @@ test('guest upload receives JSON denial, never an HTML login redirect', async ({
   expect(response.headers()['cache-control']).toContain('no-store');
   expect(await response.json()).toEqual({ error: 'msg.auth.signInAgain' });
 });
-test('foreign-origin guest request is denied without redirect or internal detail', async ({ request }) => {
+// Guest has no session, so the proxy returns 401 before any Origin check runs.
+// An authenticated Origin test lives in the Supabase-backed suite.
+test('guest request with foreign origin gets 401 JSON, not a redirect', async ({ request }) => {
   const response = await request.post(endpoint, { maxRedirects: 0, headers: { origin: 'https://attacker.invalid' }, multipart: { file: { name: 'clip.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not uploaded') } } });
   expect(response.status()).toBe(401);
   expect(response.headers()['location']).toBeUndefined();
