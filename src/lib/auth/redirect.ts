@@ -4,7 +4,9 @@ export function safeInternalPath(value: FormDataEntryValue | string | null | und
   try {
     const base = new URL('http://viral-studio.local');
     const target = new URL(value, base);
-    return target.origin === base.origin ? `${target.pathname}${target.search}${target.hash}` : fallback;
+    const result = `${target.pathname}${target.search}${target.hash}`;
+    if (target.origin !== base.origin || result.startsWith('//') || result.startsWith('/\\')) return fallback;
+    return result;
   } catch {
     return fallback;
   }

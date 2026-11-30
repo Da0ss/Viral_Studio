@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { safeInternalPath } from '@/lib/auth/redirect';
 import { getSupabasePublicConfig, hasSupabasePublicConfig } from './config';
 
 const publicPaths = new Set(['/login', '/register', '/forgot-password', '/reset-password']);
@@ -73,8 +74,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (user && (pathname === '/login' || pathname === '/register')) {
-    const appUrl = request.nextUrl.clone();
-    appUrl.pathname = '/create';
+    const appUrl = new URL(safeInternalPath(request.nextUrl.searchParams.get('next')), request.nextUrl.origin);
     return redirectWithSession(appUrl, response);
   }
 
