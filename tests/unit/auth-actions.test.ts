@@ -46,6 +46,33 @@ describe('Auth transport failures', () => {
   });
 });
 
+describe('Auth errors returned by supabase-js', () => {
+  const transport = { name: 'AuthRetryableFetchError', status: 0 };
+  const apiError = { name: 'AuthApiError', status: 400 };
+  it('login returns the network message for a transport error', async () => {
+    mocks.signIn.mockResolvedValue({ error: transport });
+    expect(await login({}, form('/projects'))).toEqual({ error: 'msg.auth.loginNetworkFailed' });
+  });
+  it('login returns invalidCredentials for an API error', async () => {
+    mocks.signIn.mockResolvedValue({ error: apiError });
+    expect(await login({}, form('/projects'))).toEqual({ error: 'msg.auth.invalidCredentials' });
+  });
+  it('register returns the network message for a transport error', async () => {
+    mocks.signUp.mockResolvedValue({ data: { session: null }, error: transport });
+    expect(await register({}, form('/projects'))).toEqual({ error: 'msg.auth.registerNetworkFailed' });
+  });
+  it('register returns registerFailed for an API error', async () => {
+    mocks.signUp.mockResolvedValue({ data: { session: null }, error: apiError });
+    expect(await register({}, form('/projects'))).toEqual({ error: 'msg.auth.registerFailed' });
+  });
+  it('updatePassword maps transport and API errors', async () => {
+    mocks.update.mockResolvedValue({ error: transport });
+    expect(await updatePassword({}, form('/projects'))).toEqual({ error: 'msg.auth.passwordNetworkFailed' });
+    mocks.update.mockResolvedValue({ error: apiError });
+    expect(await updatePassword({}, form('/projects'))).toEqual({ error: 'msg.auth.passwordFailed' });
+  });
+});
+
 describe('registration destination', () => {
   it('preserves a safe invitation query through the email confirmation callback', async () => {
     const next = '/team/accept?token=abcdefghijklmnopqrstuvwxyzABCDEFG_0123456789';
