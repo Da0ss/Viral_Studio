@@ -60,8 +60,8 @@ do $$ begin
   if has_function_privilege('anon','public.set_generation_model_price(text,bigint,boolean)','EXECUTE')
     or has_function_privilege('authenticated','public.set_generation_model_price(text,bigint,boolean)','EXECUTE')
     or not has_function_privilege('service_role','public.set_generation_model_price(text,bigint,boolean)','EXECUTE') then raise exception 'set_generation_model_price grants wrong'; end if;
-  if pg_get_function_result('public.claim_generation_jobs(integer)'::regprocedure) not like '%output_storage_path text, provider text, model text)'
-    or pg_get_function_result('public.claim_generation_job_for_view(uuid,uuid)'::regprocedure) not like '%output_storage_path text, provider text, model text)' then
+  if pg_get_function_result('public.claim_generation_jobs(integer)'::regprocedure) not like '%output_storage_path text, provider text, model text, attempt_count integer)'
+    or pg_get_function_result('public.claim_generation_job_for_view(uuid,uuid)'::regprocedure) not like '%output_storage_path text, provider text, model text, attempt_count integer)' then
     raise exception 'Claim outputs lack provider/model'; end if;
   if has_table_privilege('anon','private.generation_models','SELECT') or has_table_privilege('authenticated','private.generation_models','SELECT')
     or has_table_privilege('authenticated','private.generation_models','INSERT') or has_table_privilege('authenticated','private.generation_models','UPDATE')

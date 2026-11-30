@@ -19,6 +19,10 @@ describe('untrusted input validation', () => {
     expect(safeInternalPath('//evil.example')).toBe('/create');
     expect(safeInternalPath('/\\evil.example')).toBe('/create');
     expect(safeInternalPath('https://evil.example')).toBe('/create');
+    expect(safeInternalPath('/.//evil.com')).toBe('/create');
+    expect(safeInternalPath('/a/..//evil.com')).toBe('/create');
+    expect(safeInternalPath('/%2e//evil.com')).toBe('/create');
+    expect(safeInternalPath('/./\t/evil.com')).toBe('/create');
   });
 
   it('normalizes and bounds project filters', () => {

@@ -6,7 +6,8 @@ import { VIDEO_MODEL, VIDEO_PROVIDER, VideoProviderError } from '@/lib/huggingfa
 import { adapterFor } from '@/lib/video-providers';
 
 const maxBatchSize = 8;
-const backoffSeconds = (attempt: number) => Math.min(300, 5 * 2 ** Math.min(6, Math.max(0, attempt - 1)));
+export const MAX_ATTEMPTS = 50;
+export const backoffSeconds = (attempt: number) => Math.min(600, 5 * 2 ** Math.min(7, Math.max(0, attempt - 1)));
 
 type ClaimedJob = {
   job_id: string;
@@ -18,6 +19,7 @@ type ClaimedJob = {
   provider_request_path: string | null;
   cancel_requested: boolean;
   output_storage_path: string | null;
+  attempt_count: number;
   provider?: string | null;
   model?: string | null;
 };
@@ -101,7 +103,7 @@ async function advance(admin: ReturnType<typeof createAdminClient>, job: Claimed
       return acknowledged(admin, 'finish_generation_cancel', { target_job: id, token: leaseToken });
     } catch {
       return acknowledged(admin, 'retry_generation_poll', {
-        target_job: id, token: leaseToken, delay_seconds: backoffSeconds(2), error_code: 'cancel_retry',
+        target_job: id, token: leaseToken, delay_seconds: backoffSeconds(job.attempt_count), error_code: 'cancel_retry',
       });
     }
   }
@@ -112,16 +114,22 @@ async function advance(admin: ReturnType<typeof createAdminClient>, job: Claimed
   } catch (error) {
     const code = codeOf(error);
     if (code === 'temporary' || code === 'unconfigured') {
+      if (job.attempt_count >= MAX_ATTEMPTS) {
+        return acknowledged(admin, 'finish_generation_failure', { target_job: id, token: leaseToken, error_code: code });
+      }
       return acknowledged(admin, 'retry_generation_poll', {
-        target_job: id, token: leaseToken, delay_seconds: backoffSeconds(2), error_code: code,
+        target_job: id, token: leaseToken, delay_seconds: backoffSeconds(job.attempt_count), error_code: code,
       });
     } else {
       return acknowledged(admin, 'finish_generation_failure', { target_job: id, token: leaseToken, error_code: code });
     }
   }
   if (result.status === 'pending') {
+    if (job.attempt_count >= MAX_ATTEMPTS) {
+      return acknowledged(admin, 'finish_generation_failure', { target_job: id, token: leaseToken, error_code: 'temporary' });
+    }
     return acknowledged(admin, 'retry_generation_poll', {
-      target_job: id, token: leaseToken, delay_seconds: backoffSeconds(1), error_code: null,
+      target_job: id, token: leaseToken, delay_seconds: backoffSeconds(job.attempt_count), error_code: null,
     });
   }
 
@@ -136,8 +144,11 @@ async function advance(admin: ReturnType<typeof createAdminClient>, job: Claimed
   } catch (error) {
     const code = codeOf(error);
     if (code === 'temporary') {
+      if (job.attempt_count >= MAX_ATTEMPTS) {
+        return acknowledged(admin, 'finish_generation_failure', { target_job: id, token: leaseToken, error_code: code });
+      }
       return acknowledged(admin, 'retry_generation_poll', {
-        target_job: id, token: leaseToken, delay_seconds: backoffSeconds(2), error_code: code,
+        target_job: id, token: leaseToken, delay_seconds: backoffSeconds(job.attempt_count), error_code: code,
       });
     } else {
       return acknowledged(admin, 'finish_generation_failure', { target_job: id, token: leaseToken, error_code: code });

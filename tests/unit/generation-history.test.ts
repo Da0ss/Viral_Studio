@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { AuthRetryableFetchError, AuthSessionMissingError } from '@supabase/supabase-js';
 import { getGenerationHistory, generationHistoryPageSize, maxGenerationHistoryPage } from '@/lib/generations';
 
 const mocks = vi.hoisted(() => ({ client: vi.fn() }));
@@ -55,10 +56,18 @@ it('applies validated project/status filters and stable bounded pagination', asy
 it('returns honest empty/auth/query outcomes without exposing database details', async () => {
   setup({ rows: [], count: 0 });
   expect(await getGenerationHistory({ status: 'failed' })).toMatchObject({ status: 'empty', total: 0, items: [] });
-  setup({ authError: { message: 'expired auth token' } });
+  setup({ authError: new AuthRetryableFetchError('network down', 0) });
   expect(await getGenerationHistory()).toMatchObject({ status: 'error', authenticated: null, code: 'auth_error' });
+  setup({ authError: { message: 'auth backend down', status: 502 } });
+  expect(await getGenerationHistory()).toMatchObject({ status: 'error', code: 'auth_error' });
   setup({ error: { message: 'private SQL detail' }, count: null });
   const result = await getGenerationHistory();
   expect(result).toMatchObject({ status: 'error', authenticated: true, code: 'query_error', items: [] });
   expect(JSON.stringify(result)).not.toContain('private SQL detail');
+});
+
+it('maps a missing or revoked session to unauthenticated, not a transient error', async () => {
+  const client = setup({ authError: new AuthSessionMissingError() });
+  expect(await getGenerationHistory()).toMatchObject({ status: 'unauthenticated', authenticated: false, items: [] });
+  expect(client.from).not.toHaveBeenCalled();
 });

@@ -40,3 +40,15 @@ it('preserves refreshed auth cookies and cache controls on login redirects', asy
   expect(response.headers.get('pragma')).toBe('no-cache');
   expect(response.headers.has('x-middleware-next')).toBe(false);
 });
+
+it.each([
+  ['/login?next=%2Fprojects%3Fstatus%3Dactive&x=1', 'http://localhost/projects?status=active'],
+  ['/register?next=%2F%2Fevil.com', 'http://localhost/create'],
+  ['/login?next=%2F.%2F%2Fevil.com', 'http://localhost/create'],
+  ['/login', 'http://localhost/create'],
+])('redirects authenticated user from %s to %s', async (path, expected) => {
+  mocks.create.mockReturnValue({ auth: { getClaims: vi.fn().mockResolvedValue({ data: { claims: { sub: 'user' } } }) } });
+  const response = await updateSession(new NextRequest(`http://localhost${path}`));
+  expect(response.status).toBe(307);
+  expect(response.headers.get('location')).toBe(expected);
+});

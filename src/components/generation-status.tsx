@@ -16,8 +16,9 @@ export function GenerationStatus({ jobId, status, dispatchState, canCancel }: {
   const router = useRouter();
   const [state, action, pending] = useActionState(cancelGeneration, {});
   const [connectionError, setConnectionError] = useState(false);
+  const [terminalError, setTerminalError] = useState<'msg.auth.signInAgain' | 'msg.generation.notFound' | null>(null);
   useEffect(() => {
-    if (status !== 'queued' && status !== 'running') return;
+    if (terminalError || (status !== 'queued' && status !== 'running')) return;
     let stopped = false;
     let inFlight = false;
     let controller: AbortController | undefined;
@@ -28,7 +29,12 @@ export function GenerationStatus({ jobId, status, dispatchState, canCancel }: {
       const timeout = window.setTimeout(() => controller?.abort(), 30_000);
       try {
         const response = await fetch(`/api/generations/${jobId}/advance`, { method: 'POST', cache: 'no-store', signal: controller.signal });
-        if (!stopped) {
+        if (!stopped && [401, 403, 404].includes(response.status)) {
+          stopped = true;
+          window.clearInterval(timer);
+          setConnectionError(false);
+          setTerminalError(response.status === 401 ? 'msg.auth.signInAgain' : 'msg.generation.notFound');
+        } else if (!stopped) {
           setConnectionError(!response.ok);
           if (response.ok) router.refresh();
         }
@@ -36,10 +42,10 @@ export function GenerationStatus({ jobId, status, dispatchState, canCancel }: {
         if (!stopped) setConnectionError(true);
       } finally { window.clearTimeout(timeout); inFlight = false; }
     };
-    void advance();
     const timer = window.setInterval(() => { void advance(); }, 15_000);
+    void advance();
     return () => { stopped = true; controller?.abort(); window.clearInterval(timer); };
-  }, [jobId, router, status]);
+  }, [jobId, router, status, terminalError]);
 
   const isActive = status === 'queued' || status === 'running';
   const uncertain = dispatchState === 'uncertain';
@@ -48,7 +54,8 @@ export function GenerationStatus({ jobId, status, dispatchState, canCancel }: {
     ? t(`generation.status.${statusKey}` as 'generation.status.queued') : t('generation.statusUnknown');
   return <section className="generation-status" aria-live="polite">
     <p><strong>{label}</strong></p>
-    {connectionError && isActive && <p role="alert">{t('generation.error')}</p>}
+    {terminalError && <p role="alert">{tm(terminalError)}</p>}
+    {connectionError && isActive && !terminalError && <p role="alert">{t('generation.error')}</p>}
     {uncertain && <div role="alert"><p>{t('generation.uncertainNotice')}</p><p>{t('generation.uncertainHelp')}</p><p><Link href="/generations?status=uncertain">{t('generation.history')}</Link></p></div>}
     {status === 'failed' && <p role="alert">{t('generation.status.unknownError')}</p>}
     {status === 'running' && !uncertain && <p>{t('generation.runningNotice')}</p>}
