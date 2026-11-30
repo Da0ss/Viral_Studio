@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '@/components/locale-provider';
 import { GenerationStatus } from '@/components/generation-status';
@@ -25,4 +25,18 @@ it('aborts an in-flight request when unmounted', () => {
   expect(signal?.aborted).toBe(false);
   rendered.unmount();
   expect(signal?.aborted).toBe(true);
+});
+
+it.each([401, 403, 404])('stops polling after a %i response and shows a terminal error', async (status) => {
+  vi.useFakeTimers();
+  try {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status });
+    vi.stubGlobal('fetch', fetchMock);
+    view();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alert').textContent).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
 });
