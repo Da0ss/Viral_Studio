@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import type { Route } from 'next';
 import { createClient } from '@/lib/supabase/server';
 import { getAppUrl } from '@/lib/supabase/config';
@@ -16,6 +17,15 @@ async function getAuthClient() {
   } catch {
     return null;
   }
+}
+
+// supabase-js returns transport failures as `{ error }` instead of throwing.
+function isTransportError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  if (isAuthRetryableFetchError(error)) return true;
+  const { name, status } = error as { name?: unknown; status?: unknown };
+  if (name === 'AuthRetryableFetchError') return true;
+  return typeof status === 'number' && (status === 0 || status >= 500);
 }
 
 function credentials(formData: FormData) {
@@ -37,7 +47,7 @@ export async function login(_: AuthState, formData: FormData): Promise<AuthState
   if (!supabase) return { error: configurationMessage };
   try {
     const { error } = await supabase.auth.signInWithPassword(input);
-    if (error) return { error: 'msg.auth.invalidCredentials' };
+    if (error) return { error: isTransportError(error) ? 'msg.auth.loginNetworkFailed' : 'msg.auth.invalidCredentials' };
   } catch { return { error: 'msg.auth.loginNetworkFailed' }; }
   revalidatePath('/', 'layout');
   redirect(nextPath(formData));
@@ -56,7 +66,7 @@ export async function register(_: AuthState, formData: FormData): Promise<AuthSt
       ...input,
       options: { emailRedirectTo: callbackUrl.toString() },
     });
-    if (error) return { error: 'msg.auth.registerFailed' };
+    if (error) return { error: isTransportError(error) ? 'msg.auth.registerNetworkFailed' : 'msg.auth.registerFailed' };
     if (!data.session) return { success: 'msg.auth.confirmEmail' };
   } catch { return { error: 'msg.auth.registerNetworkFailed' }; }
   revalidatePath('/', 'layout');
@@ -81,9 +91,10 @@ export async function updatePassword(_: AuthState, formData: FormData): Promise<
   if (!supabase) return { error: configurationMessage };
   try {
     const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError && isTransportError(userError)) return { error: 'msg.auth.passwordNetworkFailed' };
     if (userError || !user) return { error: 'msg.auth.resetSessionExpired' };
     const { error } = await supabase.auth.updateUser({ password });
-    if (error) return { error: 'msg.auth.passwordFailed' };
+    if (error) return { error: isTransportError(error) ? 'msg.auth.passwordNetworkFailed' : 'msg.auth.passwordFailed' };
     return { success: 'msg.auth.passwordUpdated' };
   } catch { return { error: 'msg.auth.passwordNetworkFailed' }; }
 }
