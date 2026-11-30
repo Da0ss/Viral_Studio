@@ -1,9 +1,12 @@
--- REV-4: return attempt_count from claim RPCs and never claim rows at the
--- attempt_count check-constraint cap (10000), so one row cannot halt the queue.
+-- REV-4: return attempt_count from the claim RPCs (based on the multi-model definitions from
+-- 20261118090000) and never claim rows at the attempt_count check-constraint cap (10000),
+-- so one stuck row cannot make the claim raise and halt the whole generation queue.
 drop function public.claim_generation_jobs(integer);
+drop function public.claim_generation_job_for_view(uuid, uuid);
+
 create function public.claim_generation_jobs(batch_size integer default 4)
 returns table(job_id uuid,dispatch_state text,lease_token uuid,project_id uuid,requested_by uuid,
-  prompt text,provider_request_path text,cancel_requested boolean,output_storage_path text,attempt_count integer)
+  prompt text,provider_request_path text,cancel_requested boolean,output_storage_path text,provider text,model text,attempt_count integer)
 language plpgsql volatile security invoker set search_path = '' as $$
 declare revoked_job record;
 begin
@@ -40,15 +43,14 @@ begin
       attempt_count=j.attempt_count+1,lease_token=gen_random_uuid(),lease_until=clock_timestamp()+interval '90 seconds',updated_at=clock_timestamp()
     from candidates c where j.id=c.id returning j.*
   ) select c.id,c.dispatch_state,c.lease_token,c.project_id,c.requested_by,c.input->>'prompt',c.provider_request_path,
-      c.cancel_requested_at is not null,c.output_storage_path,c.attempt_count from claimed c;
+      c.cancel_requested_at is not null,c.output_storage_path,c.provider,c.model,c.attempt_count from claimed c;
 end $$;
 revoke all on function public.claim_generation_jobs(integer) from public, anon, authenticated;
 grant execute on function public.claim_generation_jobs(integer) to service_role;
 
-drop function public.claim_generation_job_for_view(uuid,uuid);
 create function public.claim_generation_job_for_view(target_job uuid, viewer_id uuid)
 returns table(job_id uuid,dispatch_state text,lease_token uuid,project_id uuid,requested_by uuid,
-  prompt text,provider_request_path text,cancel_requested boolean,output_storage_path text,attempt_count integer)
+  prompt text,provider_request_path text,cancel_requested boolean,output_storage_path text,provider text,model text,attempt_count integer)
 language plpgsql volatile security invoker set search_path = '' as $$
 begin
   if viewer_id is null then return; end if;
@@ -67,8 +69,7 @@ begin
       attempt_count=j.attempt_count+1,lease_token=gen_random_uuid(),lease_until=clock_timestamp()+interval '90 seconds',updated_at=clock_timestamp()
     from picked p where j.id=p.id returning j.*
   ) select c.id,c.dispatch_state,c.lease_token,c.project_id,c.requested_by,c.input->>'prompt',c.provider_request_path,
-      c.cancel_requested_at is not null,c.output_storage_path,c.attempt_count from claimed c;
+      c.cancel_requested_at is not null,c.output_storage_path,c.provider,c.model,c.attempt_count from claimed c;
 end $$;
 revoke all on function public.claim_generation_job_for_view(uuid,uuid) from public, anon, authenticated;
 grant execute on function public.claim_generation_job_for_view(uuid,uuid) to service_role;
-
