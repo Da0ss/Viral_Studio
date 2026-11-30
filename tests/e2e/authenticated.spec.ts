@@ -126,11 +126,19 @@ test('two real Auth users create a project, share media/chat, and receive privat
       mediaResponses.push({ endpoint: path.endsWith('/finalize') ? 'finalize' : 'intent', status: response.status() });
     }
   });
+  // Failure diagnostics: CI artifacts are not always reachable, so print the cause in the job log.
+  const actionLog: Array<{ path: string; status: number; contentType: string | null; redirect: string | null; body: string }> = [];
+  const pageErrors: string[] = [];
+  owner.on('pageerror', error => pageErrors.push(`pageerror: ${error.message}`.slice(0, 500)));
+  owner.on('console', message => { if (message.type() === 'error') pageErrors.push(`console: ${message.text()}`.slice(0, 500)); });
   const stage = (name: string) => console.info(`[auth-e2e] ${testInfo.project.name}: ${name}`);
   const performOwnerAction = async (path: string, click: () => Promise<void>) => {
     const [response] = await Promise.all([owner.waitForResponse(response =>
       new URL(response.url()).pathname === path && response.request().method() === 'POST' &&
       Boolean(response.request().headers()['next-action'])), click()]);
+    const headers = response.headers();
+    actionLog.push({ path, status: response.status(), contentType: headers['content-type'] ?? null,
+      redirect: headers['x-action-redirect'] ?? null, body: (await response.text().catch(() => '')).slice(0, 400) });
     expect(response.status()).toBe(200);
     // The caller waits for the resulting success message or navigation below.
 
@@ -378,6 +386,10 @@ test('two real Auth users create a project, share media/chat, and receive privat
       feedback: await owner.locator('.media-upload [role="alert"], .media-upload [role="status"]').allTextContents().catch(() => []) })}`);
     console.info(`[auth-e2e-feedback] ${testInfo.project.name}: ${JSON.stringify(await owner.locator(
       '.project-modal [role="alert"], .project-modal [role="status"], .profile-form__status').allTextContents().catch(() => []))}`);
+    console.info(`[auth-e2e-actions] ${testInfo.project.name}: ${JSON.stringify(actionLog.slice(-3))}`);
+    console.info(`[auth-e2e-page-errors] ${testInfo.project.name}: ${JSON.stringify(pageErrors.slice(-10))}`);
+    console.info(`[auth-e2e-url] ${testInfo.project.name}: ${owner.url()}`);
+    console.info(`[auth-e2e-messages] ${testInfo.project.name}: ${JSON.stringify(await owner.locator('[role="alert"], [role="status"]').allTextContents().catch(() => []))}`);
     throw error;
   } finally {
     const cleanup = await Promise.allSettled([ownerContext.close(), viewerContext.close()]);
