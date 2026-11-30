@@ -12,14 +12,14 @@ vi.mock('@/lib/huggingface-video', () => ({
   VideoProviderError: class VideoProviderError extends Error { constructor(message: string, readonly code: string) { super(message); } },
 }));
 
-import { advanceGenerationJob, runGenerationWorkerBatch } from '@/lib/generation-worker';
+import { advanceGenerationJob, backoffSeconds, MAX_ATTEMPTS, runGenerationWorkerBatch } from '@/lib/generation-worker';
 
 const generated = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 109, 112, 52, 50, 0, 0, 0, 0]);
 const claimed = (overrides: Record<string, unknown> = {}) => ({
   job_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', dispatch_state: 'submitting',
   lease_token: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', project_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
   requested_by: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', prompt: 'A slow shot of clouds',
-  provider_request_path: null, cancel_requested: false, output_storage_path: null, ...overrides,
+  provider_request_path: null, cancel_requested: false, output_storage_path: null, attempt_count: 1, ...overrides,
 });
 
 beforeEach(() => {
@@ -126,4 +126,37 @@ it('does not expose admin work to callers while the feature flag is off', async 
   await expect(runGenerationWorkerBatch(1)).resolves.toEqual({ claimed: 0, advanced: 0 });
   await expect(advanceGenerationJob('job', 'user')).resolves.toBe(false);
   expect(mocks.admin).not.toHaveBeenCalled();
+});
+
+const submittedClaim = (attempt: number) => vi.fn(async (name: string) => name === 'claim_generation_jobs'
+  ? { data: [claimed({ dispatch_state: 'submitted', provider_request_path: '/fal-ai/x/requests/job123', attempt_count: attempt })], error: null }
+  : { data: true, error: null });
+
+it('backs off exponentially with a cap as attempt_count grows', () => {
+  expect(backoffSeconds(1)).toBe(5);
+  expect(backoffSeconds(2)).toBe(10);
+  expect(backoffSeconds(4)).toBe(40);
+  expect(backoffSeconds(1000)).toBe(600);
+  expect(backoffSeconds(5)).toBeGreaterThan(backoffSeconds(4));
+});
+
+it('passes a growing delay to retry_generation_poll for pending jobs', async () => {
+  mocks.rpc.mockImplementation(submittedClaim(4));
+  await runGenerationWorkerBatch(1);
+  expect(mocks.rpc).toHaveBeenCalledWith('retry_generation_poll', expect.objectContaining({ delay_seconds: 40 }));
+});
+
+it('finishes a pending job as failure at MAX_ATTEMPTS', async () => {
+  mocks.rpc.mockImplementation(submittedClaim(MAX_ATTEMPTS));
+  await runGenerationWorkerBatch(1);
+  expect(mocks.rpc).toHaveBeenCalledWith('finish_generation_failure', expect.objectContaining({ error_code: 'temporary' }));
+  expect(mocks.rpc).not.toHaveBeenCalledWith('retry_generation_poll', expect.anything());
+});
+
+it('finishes a temporarily failing job as failure at MAX_ATTEMPTS', async () => {
+  mocks.rpc.mockImplementation(submittedClaim(MAX_ATTEMPTS));
+  mocks.poll.mockRejectedValue(new Error('boom'));
+  await runGenerationWorkerBatch(1);
+  expect(mocks.rpc).toHaveBeenCalledWith('finish_generation_failure', expect.objectContaining({ error_code: 'temporary' }));
+  expect(mocks.rpc).not.toHaveBeenCalledWith('retry_generation_poll', expect.anything());
 });
