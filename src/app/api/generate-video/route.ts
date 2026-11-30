@@ -1,4 +1,12 @@
 import { NextResponse } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
+import { hasTrustedOrigin } from '@/lib/request-origin';
+
+export const maxDuration = 300;
+
+const reply = (error: string, status: number) =>
+  NextResponse.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
+const upstreamFail = () => reply('Сервис генерации вернул ошибку', 502);
 
 interface ModelConfig {
   endpoint: string;
@@ -72,86 +80,87 @@ function resolveModelConfig(modelName: string): ModelConfig {
 }
 
 export async function POST(req: Request) {
+  if (process.env.GENERATION_ENABLED !== 'true') return reply('msg.generation.disabled', 503);
+  if (!hasTrustedOrigin(req)) return reply('msg.common.forbidden', 403);
+  const contentType = req.headers.get('content-type') ?? '';
+  if (!contentType.toLowerCase().startsWith('application/json')) return reply('msg.upload.metadataExpected', 415);
+
   try {
-    const { prompt, model = 'LTX-Video' } = await req.json().catch(() => ({}));
+    const supabase = await createClient({ requestTimeoutMs: 20_000 });
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) return reply('msg.auth.signInAgain', 401);
+
+    let body: { prompt?: unknown; model?: unknown };
+    try {
+      body = await req.json();
+    } catch {
+      return reply('msg.common.badRequest', 400);
+    }
+    const prompt = body?.prompt;
+    const model = typeof body?.model === 'string' ? body.model : 'LTX-Video';
 
     if (!prompt || typeof prompt !== 'string' || prompt.trim().length < 3) {
-      return NextResponse.json({ error: 'Промпт должен содержать от 3 символов' }, { status: 400 });
+      return reply('Промпт должен содержать от 3 символов', 400);
     }
 
     const apiKey = process.env.FAL_KEY?.trim();
-    if (!apiKey) {
-      return NextResponse.json({
-        error: 'Переменная FAL_KEY не найдена в окружении (.env.local / Vercel)'
-      }, { status: 500 });
-    }
+    if (!apiKey) return reply('Сервис генерации не настроен', 500);
 
     const config = resolveModelConfig(model);
-    console.log(`[Fal.ai Orchestrator] Запуск: ${config.endpoint} | Модель: ${model}`);
+    const auth = { Authorization: `Key ${apiKey}` };
+    const signal = req.signal;
 
-    // 1. Постановка в асинхронную очередь
+    // 1. Постановка в очередь
     const submitRes = await fetch(`https://queue.fal.run/${config.endpoint}`, {
       method: 'POST',
-      headers: {
-        Authorization: `Key ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
+      headers: { ...auth, 'Content-Type': 'application/json' },
       body: JSON.stringify(config.preparePayload(prompt.trim())),
+      signal,
     });
-
-    const submitData = await submitRes.json();
-    console.log('[Fal.ai Queue Submit]:', submitData);
-
     if (!submitRes.ok) {
-      const err = submitData?.detail || submitData?.message || JSON.stringify(submitData);
-      return NextResponse.json({ error: `Fal.ai отклонил задачу: ${err}` }, { status: 502 });
+      console.error('[generate-video] submit status', submitRes.status);
+      return upstreamFail();
     }
+    const submitData = await submitRes.json();
+    const requestId = submitData?.request_id;
+    const statusUrl = submitData?.status_url || `https://queue.fal.run/${config.endpoint}/requests/${requestId}/status`;
+    const responseUrl = submitData?.response_url || `https://queue.fal.run/${config.endpoint}/requests/${requestId}`;
 
-    const requestId = submitData.request_id;
-    const statusUrl = submitData.status_url || `https://queue.fal.run/${config.endpoint}/requests/${requestId}/status`;
-    const responseUrl = submitData.response_url || `https://queue.fal.run/${config.endpoint}/requests/${requestId}`;
-
-    // 2. Пуллинг статуса (до 3 минут, тяжелые модели рендерятся дольше)
+    // 2. Пуллинг статуса (до 3 минут)
     for (let i = 0; i < 45; i++) {
       await new Promise((r) => setTimeout(r, 4000));
+      if (signal.aborted) return reply('Запрос отменён', 499);
 
-      const statusRes = await fetch(statusUrl, {
-        headers: { Authorization: `Key ${apiKey}` },
-      });
+      const statusRes = await fetch(statusUrl, { headers: auth, signal });
+      if (!statusRes.ok) {
+        console.error('[generate-video] status code', statusRes.status);
+        return upstreamFail();
+      }
       const statusData = await statusRes.json();
-      console.log(`[Fal.ai Polling ${i + 1}/45] Статус: ${statusData?.status}`);
 
       if (statusData?.status === 'COMPLETED') {
-        const resultRes = await fetch(responseUrl, {
-          headers: { Authorization: `Key ${apiKey}` },
-        });
+        const resultRes = await fetch(responseUrl, { headers: auth, signal });
+        if (!resultRes.ok) {
+          console.error('[generate-video] result status', resultRes.status);
+          return upstreamFail();
+        }
         const resultData = await resultRes.json();
-
         const videoUrl =
           resultData?.video?.url ||
           resultData?.videos?.[0]?.url ||
           resultData?.payload?.video?.url;
-
-        if (videoUrl) {
-          return NextResponse.json({
-            videoUrl,
-            model,
-            prompt: prompt.trim(),
-          });
+        if (typeof videoUrl === 'string' && videoUrl) {
+          return NextResponse.json({ videoUrl, model, prompt: prompt.trim() }, { headers: { 'Cache-Control': 'no-store' } });
         }
+        return upstreamFail();
       }
 
-      if (statusData?.status === 'FAILED') {
-        return NextResponse.json({
-          error: `Ошибка вычислений: ${statusData?.error || 'Сбой кластера Fal.ai'}`
-        }, { status: 500 });
-      }
+      if (statusData?.status === 'FAILED') return reply('Ошибка вычислений при генерации видео', 500);
     }
 
-    return NextResponse.json({ error: 'Таймаут генерации (превышено 3 минуты)' }, { status: 504 });
-
-  } catch (err: any) {
-    console.error('[Server Crash]:', err);
-    return NextResponse.json({ error: `Внутренний сбой сервера: ${err.message}` }, { status: 500 });
+    return reply('Таймаут генерации (превышено 3 минуты)', 504);
+  } catch {
+    console.error('[generate-video] unexpected failure');
+    return reply('Внутренний сбой сервера', 500);
   }
 }
