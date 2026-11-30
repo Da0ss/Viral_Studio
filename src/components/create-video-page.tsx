@@ -38,13 +38,18 @@ export default function CreateVideoPage() {
         body: JSON.stringify({ prompt: prompt.trim(), model: selectedModel }),
       });
 
-      const data = await res.json();
+      let data: { error?: string; videoUrl?: string } = {};
+      try {
+        data = await res.json();
+      } catch {
+        throw new Error('Ошибка при генерации видео');
+      }
 
       if (!res.ok) {
         throw new Error(data.error || 'Ошибка при генерации видео');
       }
 
-      setVideoUrl(data.videoUrl);
+      setVideoUrl(data.videoUrl ?? null);
     } catch (err: any) {
       setError(err.message || 'Сбой соединения с сервером');
     } finally {
