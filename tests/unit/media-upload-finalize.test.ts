@@ -94,3 +94,15 @@ it('rejects unauthenticated and cross-origin finalization', async () => {
   expect((await POST(request('https://attacker.invalid'), context)).status).toBe(403);
   expect(mocks.client).not.toHaveBeenCalled();
 });
+
+it('rejects a non-JSON content type with 415', async () => {
+  setup();
+  const response = await POST(new Request(`http://localhost/api/projects/${project}/media/finalize`, { method: 'POST', headers: { origin: 'http://localhost', 'content-type': 'text/plain' }, body: '{}' }), context);
+  expect(response.status).toBe(415);
+});
+it('answers malformed JSON with 400, not a retryable 502', async () => {
+  setup();
+  const response = await POST(new Request(`http://localhost/api/projects/${project}/media/finalize`, { method: 'POST', headers: { origin: 'http://localhost', 'content-type': 'application/json' }, body: '{not json' }), context);
+  expect(response.status).toBe(400);
+  expect(response.headers.get('x-app-error')).toBe('msg.common.badRequest');
+});

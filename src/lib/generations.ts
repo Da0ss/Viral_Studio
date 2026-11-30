@@ -1,5 +1,11 @@
 import 'server-only';
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
+
+/** Network and 5xx auth failures are retryable; anything else (revoked or missing session) means sign in again. */
+function isTransportAuthError(error: { status?: number }) {
+  return isAuthRetryableFetchError(error) || error.status === 0 || (error.status ?? 0) >= 500;
+}
 
 export const generationPageSize = 20;
 export const generationStatusFilters = ['queued', 'running', 'completed', 'failed', 'cancelled', 'uncertain'] as const;
@@ -127,8 +133,8 @@ export async function getGenerationHistory(filters: GenerationHistoryFilters = {
   try {
     const supabase = await createClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (authError) return { status: 'error', authenticated: null, code: 'auth_error', items: [], page, pageSize: generationHistoryPageSize, total: 0, totalPages: 0, filters: normalizedFilters };
-    if (!user) {
+    if (authError && isTransportAuthError(authError)) return { status: 'error', authenticated: null, code: 'auth_error', items: [], page, pageSize: generationHistoryPageSize, total: 0, totalPages: 0, filters: normalizedFilters };
+    if (authError || !user) {
       authenticated = false;
       return { status: 'unauthenticated', authenticated: false, items: [], page, pageSize: generationHistoryPageSize, total: 0, totalPages: 0, filters: normalizedFilters };
     }

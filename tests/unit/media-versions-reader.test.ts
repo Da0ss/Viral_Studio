@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { AuthRetryableFetchError, AuthSessionMissingError } from '@supabase/supabase-js';
 import { getMediaVersions, maxMediaVersionPage, mediaVersionPageSize } from '@/lib/media';
 
 const mocks = vi.hoisted(() => ({ client: vi.fn() }));
@@ -52,4 +53,14 @@ it('represents denied or absent rows as empty and redacts database failures', as
   const result = await getMediaVersions(assetId);
   expect(result).toMatchObject({ status: 'error', authenticated: true, code: 'query_error', items: [] });
   expect(JSON.stringify(result)).not.toContain('private SQL detail');
+});
+
+it('maps a missing or revoked session to unauthenticated', async () => {
+  const client = setup({ authError: new AuthSessionMissingError() });
+  expect(await getMediaVersions(assetId)).toMatchObject({ status: 'unauthenticated', authenticated: false });
+  expect(client.from).not.toHaveBeenCalled();
+});
+it.each([new AuthRetryableFetchError('network down', 0), { message: 'auth backend down', status: 503 }])('keeps a transport auth failure as a retryable error', async authError => {
+  setup({ authError });
+  expect(await getMediaVersions(assetId)).toMatchObject({ status: 'error', code: 'auth_error' });
 });
