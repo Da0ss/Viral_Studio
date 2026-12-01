@@ -12,9 +12,12 @@ do $$ begin
   if not exists(select 1 from private.generation_models where model_key='minimax' and provider='fal' and endpoint='fal-ai/minimax/video-01'
       and request_path_prefix='/fal-ai/minimax' and cost_micro_usd=50000 and enabled) then raise exception 'minimax seed wrong'; end if;
   if not exists(select 1 from private.generation_models where model_key='kling' and provider='fal' and endpoint='fal-ai/kling-video/v3/standard/text-to-video'
-      and request_path_prefix='/fal-ai/kling-video' and cost_micro_usd is null and not enabled) then raise exception 'kling seed wrong'; end if;
+      and request_path_prefix='/fal-ai/kling-video' and cost_micro_usd=700000 and enabled) then raise exception 'kling seed wrong'; end if;
   if not exists(select 1 from private.generation_models where model_key='seedance' and provider='fal' and endpoint='bytedance/seedance-2.0/text-to-video'
-      and request_path_prefix='/bytedance/seedance-2.0' and cost_micro_usd is null and not enabled) then raise exception 'seedance seed wrong'; end if;
+      and request_path_prefix='/bytedance/seedance-2.0' and cost_micro_usd=1600000 and enabled) then raise exception 'seedance seed wrong'; end if;
+  if not exists(select 1 from private.generation_budget_settings where daily_user_micro_usd=2000000 and daily_global_micro_usd=10000000) then raise exception 'Daily limits not raised'; end if;
+  -- The rest of this file exercises the disabled/unpriced paths on kling and seedance.
+  update private.generation_models set cost_micro_usd=null, enabled=false where model_key in ('kling','seedance');
   if not (select relrowsecurity from pg_class where oid='private.generation_models'::regclass) then raise exception 'Catalog RLS is off'; end if;
 end $$;
 

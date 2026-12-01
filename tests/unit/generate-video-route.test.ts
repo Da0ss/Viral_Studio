@@ -96,12 +96,22 @@ it('returns 503 when membership cannot be checked', async () => {
   expect(mocks.rpc).not.toHaveBeenCalled();
 });
 
-it.each(['kling', 'seedance'])('rejects unpriced model %s before the RPC', async (model) => {
+it('rejects an unpriced model before the RPC', async () => {
+  const entry = videoModels.find((model) => model.id === 'kling') as { priced: boolean };
+  entry.priced = false;
+  try {
+    const response = await call({ ...valid, model: 'kling' });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'msg.generation.modelUnavailable' });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.after).not.toHaveBeenCalled();
+  } finally { entry.priced = true; }
+});
+
+it.each(['kling', 'seedance'])('enqueues the enabled model %s', async (model) => {
   const response = await call({ ...valid, model });
-  expect(response.status).toBe(400);
-  expect(await response.json()).toEqual({ error: 'msg.generation.modelUnavailable' });
-  expect(mocks.rpc).not.toHaveBeenCalled();
-  expect(mocks.after).not.toHaveBeenCalled();
+  expect(response.status).toBe(202);
+  expect(mocks.rpc).toHaveBeenCalledWith('create_generation_job', expect.objectContaining({ model_key: model }));
 });
 
 it('enqueues with the user client and returns 202 with the job shape', async () => {
@@ -172,7 +182,7 @@ it('schedules the first advance step via after() and logs failures without the p
 
 it('keeps the allow-list in sync with the registry', () => {
   expect([...videoModelIds].sort()).toEqual(['kling', 'ltx', 'minimax', 'seedance']);
-  expect(videoModels.filter((model) => model.priced).map((model) => model.id).sort()).toEqual(['ltx', 'minimax']);
+  expect(videoModels.filter((model) => model.priced).map((model) => model.id).sort()).toEqual(['kling', 'ltx', 'minimax', 'seedance']);
 });
 
 // ---- Additional branch coverage ----
