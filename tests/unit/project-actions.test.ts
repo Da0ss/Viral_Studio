@@ -62,12 +62,13 @@ describe('project action authorization and mutation results', () => {
     expect(result).toHaveProperty('error');
     expect(JSON.stringify(result)).not.toContain('stack');
   });
-  it('revalidates only an actual owner deletion', async () => {
+  it('confirms an actual owner deletion without revalidating', async () => {
     const client = setup();
     expect(await deleteProject({}, form())).toEqual({ success: 'msg.projects.deleted' });
     expect(client.mutation.eq).toHaveBeenCalledWith('id', projectId);
     expect(client.mutation.select).toHaveBeenCalledWith('id');
-    expect(mocks.revalidatePath).toHaveBeenCalledWith('/projects');
+    // The client refreshes the list after success; see projects-client.tsx.
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
   it('allows editor updates without the disabled organization field', async () => {
     const client = setup({ role: 'editor' });
@@ -122,4 +123,10 @@ it('returns a message key that renders in the user language', async () => {
   const result = await deleteProject({}, new FormData());
   expect(result.error).toBe('msg.projects.checkData');
   expect(translateMessage('en', result.error ?? '')).toBe('Check the project details.');
+});
+it('returns create success without revalidating so the dialog status renders at once', async () => {
+  const client = setup();
+  expect(await createProject({}, form(validInput))).toEqual({ success: 'msg.projects.created' });
+  expect(client.insert).toHaveBeenCalledTimes(1);
+  expect(mocks.revalidatePath).not.toHaveBeenCalled();
 });

@@ -100,7 +100,8 @@ export async function updateProfile(input: ProfileValues): Promise<ProfileAction
   }).eq('id', user.id).select('id').maybeSingle();
 
   if (error || !updated) return { status: 'error', message: 'msg.profile.saveFailed' };
-  revalidatePath('/', 'layout');
-  revalidatePath('/profile');
+  // No revalidatePath: ProfileForm refreshes itself after the result (router.refresh(), or a full
+  // reload when the language changed). A revalidating action also starts a client navigation, and a
+  // reload that races it could leave the page half replaced (the e2e saw <html lang="">).
   return { status: 'saved', emailChangePending };
 }

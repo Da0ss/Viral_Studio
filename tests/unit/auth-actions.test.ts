@@ -58,6 +58,17 @@ describe('Auth transport failures', () => {
     expect(await requestPasswordReset({}, form('/projects'))).toEqual({ error: 'msg.auth.notConfigured' });
     expect(mocks.reset).not.toHaveBeenCalled();
   });
+  it('redirects to the updated confirmation after a successful password update', async () => {
+    await expect(updatePassword({}, form('/projects'))).rejects.toThrow('NEXT_REDIRECT:/reset-password?updated=1');
+    expect(mocks.update).toHaveBeenCalledWith({ password: 'safe-pass-123' });
+  });
+  it.each([
+    ['an expired recovery session', () => mocks.getUser.mockResolvedValue({ data: { user: null }, error: { message: 'expired' } }), 'msg.auth.resetSessionExpired'],
+    ['a provider error', () => mocks.update.mockResolvedValue({ error: { message: 'weak password' } }), 'msg.auth.passwordFailed'],
+  ])('returns an error state without redirecting on %s', async (_label, arrange, error) => {
+    arrange();
+    expect(await updatePassword({}, form('/projects'))).toEqual({ error });
+  });
   it('keeps successful login redirect outside error handling', async () => {
     await expect(login({}, form('/projects'))).rejects.toThrow('NEXT_REDIRECT:/projects');
     expect(mocks.revalidate).toHaveBeenCalledWith('/', 'layout');

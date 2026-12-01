@@ -42,6 +42,8 @@ describe('profile action persistence boundaries', () => {
     expect(await updateProfile(input)).toHaveProperty('status', 'saved');
     expect(client.update.mock.calls[0][0]).not.toHaveProperty('avatar_path');
     expect(client.query.eq).toHaveBeenCalledWith('id', 'user');
+    // ProfileForm refreshes or reloads after the result; the action must not start a competing navigation.
+    expect(mocks.revalidate).not.toHaveBeenCalled();
   });
   it('rejects a missing profile instead of claiming success', async () => {
     setup({ updated: false });

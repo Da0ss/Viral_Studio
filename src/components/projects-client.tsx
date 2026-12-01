@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import type { Route } from 'next';
+import { useRouter } from 'next/navigation';
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { createProject, deleteProject, updateProject } from '@/actions/projects';
 import { useI18n } from '@/components/locale-provider';
@@ -19,9 +20,17 @@ export function ProjectsClient({ projects, organizations }: { projects: ProjectL
   </>;
 }
 
+// The project actions do not revalidate, so their result renders as soon as the action returns.
+// Refresh the list separately after a confirmed success.
+function useRefreshOnSuccess(success: string | undefined) {
+  const router = useRouter();
+  useEffect(() => { if (success) router.refresh(); }, [success, router]);
+}
+
 function ProjectDialog({ project, organizations, close }: { project: ProjectListItem | null; organizations: OrganizationOption[]; close: () => void }) {
   const { t, tm } = useI18n();
   const [state, action, pending] = useActionState(project ? updateProject : createProject, {});
+  useRefreshOnSuccess(state.success);
   const dialog = useRef<HTMLDialogElement>(null);
   const allowed = project ? organizations.filter(o => o.id === project.organizationId) : organizations.filter(o => ['owner', 'admin'].includes(o.role));
   useEffect(() => {
@@ -44,5 +53,6 @@ function ProjectDialog({ project, organizations, close }: { project: ProjectList
 
 function Delete({ project }: { project: ProjectListItem }) {
   const { t, tm } = useI18n(); const [state, action, pending] = useActionState(deleteProject, {});
+  useRefreshOnSuccess(state.success);
   return <form action={action} onSubmit={e => { if (!window.confirm(t('projects.deleteConfirm', { name: project.name }))) e.preventDefault(); }}><input type="hidden" name="projectId" value={project.id} /><button className="text-button danger" disabled={pending}>{pending ? t('common.deleting') : t('common.delete')}</button>{state.error && <small role="alert">{tm(state.error)}</small>}</form>;
 }

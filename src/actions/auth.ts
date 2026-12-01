@@ -86,8 +86,12 @@ export async function updatePassword(_: AuthState, formData: FormData): Promise<
     if (userError || !user) return { error: 'msg.auth.resetSessionExpired' };
     const { error } = await supabase.auth.updateUser({ password });
     if (error) return { error: 'msg.auth.passwordFailed' };
-    return { success: 'msg.auth.passwordUpdated' };
   } catch { return { error: 'msg.auth.passwordNetworkFailed' }; }
+  // updateUser rewrites the session cookies, so Next treats this action as revalidating and
+  // re-renders the page in the response. A returned success state then waits for that client
+  // navigation and sometimes never rendered. Redirect (outside the try/catch) instead; the page
+  // renders the confirmation from the URL, like /forgot-password?sent=1.
+  redirect('/reset-password?updated=1' as Route);
 }
 
 export async function logout() {

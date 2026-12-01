@@ -1,7 +1,11 @@
 'use server';
-import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { projectInputSchema, type ProjectRole } from '@/types/projects';
+// These actions do not call revalidatePath. A revalidating action makes Next re-render the page
+// inside the action response, and useActionState only shows the result after that client
+// navigation commits. In CI the success status then sometimes never appeared. The client calls
+// router.refresh() after a confirmed success instead (see projects-client.tsx). Every route is
+// dynamic (root layout `force-dynamic`), so there is no server cache to invalidate here.
 type State = { error?: string; success?: string }; const val = (f: FormData, n: string) => String(f.get(n) ?? '');
 async function auth() { const supabase = await createClient(); const { data: { user }, error } = await supabase.auth.getUser(); return { supabase, user: error ? null : user }; }
 async function role(supabase: Awaited<ReturnType<typeof createClient>>, projectId: string, userId: string): Promise<ProjectRole | null> {
@@ -27,7 +31,6 @@ export async function createProject(_: State, form: FormData): Promise<State> {
     stage('insert acknowledged');
     if (error) return { error: 'msg.projects.createUnconfirmed' };
   } catch { return { error: 'msg.projects.createUnconfirmed' }; }
-  revalidatePath('/projects');
   stage('returning confirmed success');
   return { success: 'msg.projects.created' };
 }
@@ -42,7 +45,6 @@ export async function updateProject(_: State, form: FormData): Promise<State> {
     const { data, error } = await supabase.from('projects').update(parsed.data).eq('id', projectId).select('id').maybeSingle();
     if (error || !data) return { error: 'msg.projects.updateUnconfirmed' };
   } catch { return { error: 'msg.projects.updateUnconfirmed' }; }
-  revalidatePath('/projects');
   return { success: 'msg.projects.updated' };
 }
 export async function deleteProject(_: State, form: FormData): Promise<State> {
@@ -56,6 +58,5 @@ export async function deleteProject(_: State, form: FormData): Promise<State> {
   } catch {
     return { error: 'msg.projects.deleteFailed' };
   }
-  revalidatePath('/projects');
   return { success: 'msg.projects.deleted' };
 }
