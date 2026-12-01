@@ -63,11 +63,7 @@ jobs:
       - name: Install Chromium and system dependencies
         run: pnpm exec playwright install --with-deps chromium
       - name: Authenticated production browser acceptance
-        # TEMPORARY DIAGNOSTIC: repeat to sample the flaky status race.
-        run: |
-          status=0
-          for i in $(seq 1 10); do echo "::group::attempt $i"; pnpm test:e2e:supabase || status=1; echo "::endgroup::"; done
-          exit $status
+        run: pnpm test:e2e:supabase
       - name: Print authenticated browser failure context
         # Artifacts are not always reachable; keep the failing page snapshot in the job log.
         if: ${{ failure() && !cancelled() }}
