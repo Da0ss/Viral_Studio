@@ -14,10 +14,8 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const diagStart = Date.now();
   const user = await getCurrentUser();
   const profile = user ? await getCurrentProfile(user) : null;
-  if (process.env.E2E_NATIVE_SUPABASE_REQUIRED === '1') console.info(`[diag-render] layout data ${Date.now() - diagStart}ms lang=${profile?.language ?? 'none'}`);
   return (
     <html lang={profile?.language ?? 'ru'}>
       <body>
