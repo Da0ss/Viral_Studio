@@ -127,6 +127,20 @@ test('two real Auth users create a project, share media/chat, and receive privat
     }
   });
   const stage = (name: string) => console.info(`[auth-e2e] ${testInfo.project.name}: ${name}`);
+  const startedAt = Date.now();
+  const rscLog: string[] = [];
+  const logRsc = (event: string, request: import('@playwright/test').Request, extra = '') => {
+    const headers = request.headers();
+    if (!headers['next-action'] && !headers['rsc']) return;
+    rscLog.push(`${Date.now() - startedAt}ms ${event} ${request.method()} ${new URL(request.url()).pathname} ${headers['next-action'] ? 'action' : headers['next-router-prefetch'] ? 'prefetch' : 'rsc'} ${extra}`);
+  };
+  owner.on('request', request => logRsc('start', request));
+  owner.on('requestfinished', request => logRsc('body-done', request, `timing=${JSON.stringify(request.timing())}`));
+  owner.on('requestfailed', request => logRsc('failed', request, request.failure()?.errorText ?? ''));
+  owner.on('console', message => rscLog.push(`${Date.now() - startedAt}ms console.${message.type()} ${message.text().slice(0, 300)}`));
+  owner.on('pageerror', error => rscLog.push(`${Date.now() - startedAt}ms pageerror ${error.message.slice(0, 300)}`));
+  owner.on('framenavigated', frame => { if (frame === owner.mainFrame()) rscLog.push(`${Date.now() - startedAt}ms navigated ${frame.url()}`); });
+  owner.on('load', () => rscLog.push(`${Date.now() - startedAt}ms load ${owner.url()}`));
   const performOwnerAction = async (path: string, click: () => Promise<void>, expectedStatus = 200) => {
     const [response] = await Promise.all([owner.waitForResponse(response =>
       new URL(response.url()).pathname === path && response.request().method() === 'POST' &&
@@ -380,6 +394,10 @@ test('two real Auth users create a project, share media/chat, and receive privat
       feedback: await owner.locator('.media-upload [role="alert"], .media-upload [role="status"]').allTextContents().catch(() => []) })}`);
     console.info(`[auth-e2e-feedback] ${testInfo.project.name}: ${JSON.stringify(await owner.locator(
       '.project-modal [role="alert"], .project-modal [role="status"], .profile-form__status').allTextContents().catch(() => []))}`);
+    console.info(`[auth-e2e-diag] ${testInfo.project.name} url=${owner.url()} elapsed=${Date.now() - startedAt}ms`);
+    console.info(`[auth-e2e-diag] ${testInfo.project.name} rsc/log:\n${rscLog.slice(-60).join('\n')}`);
+    console.info(`[auth-e2e-diag] ${testInfo.project.name} aria:\n${await owner.locator('body').ariaSnapshot({ timeout: 2_000 }).catch(e => String(e)).then(text => text.slice(0, 4000))}`);
+    console.info(`[auth-e2e-diag] ${testInfo.project.name} html-lang=${await owner.evaluate(() => `${document.documentElement.getAttribute('lang')} id=${document.documentElement.id} ready=${document.readyState}`).catch(e => String(e))}`);
     throw error;
   } finally {
     const cleanup = await Promise.allSettled([ownerContext.close(), viewerContext.close()]);

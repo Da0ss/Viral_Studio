@@ -32,9 +32,22 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install --yes postgresql-client
+      - name: Reserve local Supabase host ports
+        # supabase/config.toml binds fixed host ports 54320-54329. They sit inside
+        # the Linux ephemeral range, so an outbound connection (for example an
+        # image pull) can hold one and make the container bind fail with
+        # "address already in use". Reserved ports are never picked as ephemeral.
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - name: Start disposable Supabase stack
         # Suppress status output containing local service credentials.
-        run: pnpm db:local:start > /dev/null
+        # A failed start can leave partial containers that hold the ports; remove
+        # them and start once more so a transient bind error does not fail CI.
+        run: |
+          if ! pnpm db:local:start > /dev/null; then
+            echo "::warning::Supabase start failed; removing the partial stack and starting again."
+            pnpm supabase stop --no-backup > /dev/null || true
+            pnpm db:local:start > /dev/null
+          fi
       - name: Replay migrations on clean local PostgreSQL
         run: pnpm db:local:reset > /dev/null
       - name: Real Auth fixtures and SQL RLS acceptance
@@ -50,7 +63,15 @@ jobs:
       - name: Install Chromium and system dependencies
         run: pnpm exec playwright install --with-deps chromium
       - name: Authenticated production browser acceptance
-        run: pnpm test:e2e:supabase
+        # TEMPORARY DIAGNOSTIC: repeat to sample the flaky status race.
+        run: |
+          status=0
+          for i in 1 2 3 4; do echo "::group::attempt $i"; pnpm test:e2e:supabase || status=1; echo "::endgroup::"; done
+          exit $status
+      - name: Print authenticated browser failure context
+        # Artifacts are not always reachable; keep the failing page snapshot in the job log.
+        if: ${{ failure() && !cancelled() }}
+        run: find test-results -name error-context.md -exec sh -c 'echo "== $1"; cat "$1"' _ {} \; || true
       - name: Preserve authenticated browser evidence
         if: ${{ failure() && !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

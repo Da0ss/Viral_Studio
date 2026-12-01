@@ -13,5 +13,7 @@ export default defineConfig({
     url: 'http://127.0.0.1:3001/login',
     reuseExistingServer: false,
     timeout: 30_000,
+    // The authenticated Supabase acceptance prints server timing; keep it in the CI log.
+    stdout: process.env.E2E_NATIVE_SUPABASE_REQUIRED === '1' ? 'pipe' : 'ignore',
   },
 });
