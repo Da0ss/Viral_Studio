@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Route } from 'next';
 import { useI18n } from '@/components/locale-provider';
+import { trackEvent } from '@/lib/analytics-events';
 import { isMessageKey } from '@/lib/i18n/messages';
 import { videoModels, videoPromptLimits, type VideoModelId } from '@/lib/video-models';
 
@@ -47,6 +48,7 @@ export default function CreateVideoPage({ projects }: { projects: { id: string; 
       });
       const data: EnqueueResponse = await res.json().catch(() => ({}));
       if (res.status === 202 && typeof data.jobId === 'string') {
+        trackEvent('generation_start', { model });
         router.push(`/generations/${data.jobId}` as Route);
         return;
       }

@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { login, register, requestPasswordReset, updatePassword } from '@/actions/auth';
 
-const mocks = vi.hoisted(() => ({ client: vi.fn(), signUp: vi.fn(), signIn: vi.fn(), reset: vi.fn(), getUser: vi.fn(), update: vi.fn(), revalidate: vi.fn() }));
+const mocks = vi.hoisted(() => ({ client: vi.fn(), signUp: vi.fn(), signIn: vi.fn(), reset: vi.fn(), getUser: vi.fn(), update: vi.fn(), revalidate: vi.fn(), queueEvent: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.client }));
 vi.mock('@/lib/supabase/config', () => ({ getAppUrl: () => 'https://app.example.invalid' }));
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidate }));
+vi.mock('@/lib/analytics-cookie', () => ({ queueAnalyticsEvent: mocks.queueEvent }));
 vi.mock('next/navigation', () => ({ redirect: (path: string) => { throw new Error(`NEXT_REDIRECT:${path}`); } }));
 
 function form(next: string) {
@@ -61,6 +62,12 @@ describe('Auth transport failures', () => {
   it('keeps successful login redirect outside error handling', async () => {
     await expect(login({}, form('/projects'))).rejects.toThrow('NEXT_REDIRECT:/projects');
     expect(mocks.revalidate).toHaveBeenCalledWith('/', 'layout');
+    expect(mocks.queueEvent).toHaveBeenCalledWith('login');
+  });
+  it('does not queue a login event when the credentials are wrong', async () => {
+    mocks.signIn.mockResolvedValue({ error: { message: 'invalid' } });
+    expect(await login({}, form('/projects'))).toEqual({ error: 'msg.auth.invalidCredentials' });
+    expect(mocks.queueEvent).not.toHaveBeenCalled();
   });
 });
 
@@ -84,5 +91,6 @@ describe('registration destination', () => {
   it('redirects immediately to the preserved destination when signup returns a session', async () => {
     mocks.signUp.mockResolvedValue({ data: { session: { access_token: 'test' } }, error: null });
     await expect(register({}, form('/team/accept?token=abc'))).rejects.toThrow('NEXT_REDIRECT:/team/accept?token=abc');
+    expect(mocks.queueEvent).toHaveBeenCalledWith('sign_up');
   });
 });

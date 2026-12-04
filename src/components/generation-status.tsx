@@ -1,10 +1,11 @@
 'use client';
 
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { cancelGeneration } from '@/actions/generation';
 import { useI18n } from '@/components/locale-provider';
+import { trackEvent } from '@/lib/analytics-events';
 
 export function GenerationStatus({ jobId, status, dispatchState, canCancel }: {
   jobId: string;
@@ -16,6 +17,15 @@ export function GenerationStatus({ jobId, status, dispatchState, canCancel }: {
   const router = useRouter();
   const [state, action, pending] = useActionState(cancelGeneration, {});
   const [connectionError, setConnectionError] = useState(false);
+  // Track the finish only when this page saw the job active: opening an old job sends nothing.
+  const previousStatus = useRef(status);
+  useEffect(() => {
+    const before = previousStatus.current;
+    previousStatus.current = status;
+    if (before !== 'queued' && before !== 'running') return;
+    if (status === 'completed') trackEvent('generation_complete');
+    else if (status === 'failed') trackEvent('generation_fail');
+  }, [status]);
   useEffect(() => {
     if (status !== 'queued' && status !== 'running') return;
     let stopped = false;

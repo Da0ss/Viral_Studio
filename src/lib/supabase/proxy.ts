@@ -2,7 +2,8 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getSupabasePublicConfig, hasSupabasePublicConfig } from './config';
 
-const publicPaths = new Set(['/login', '/register', '/forgot-password', '/reset-password']);
+// '/' is the public landing page; robots.txt and sitemap.xml are for crawlers.
+const publicPaths = new Set(['/', '/login', '/register', '/forgot-password', '/reset-password', '/robots.txt', '/sitemap.xml']);
 
 function isPublicPath(pathname: string) {
   return publicPaths.has(pathname) || pathname.startsWith('/auth/');

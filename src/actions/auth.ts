@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getAppUrl } from '@/lib/supabase/config';
 import { safeInternalPath } from '@/lib/auth/redirect';
 import type { AuthState } from '@/lib/auth/types';
+import { queueAnalyticsEvent } from '@/lib/analytics-cookie';
 
 const configurationMessage = 'msg.auth.notConfigured';
 
@@ -39,6 +40,7 @@ export async function login(_: AuthState, formData: FormData): Promise<AuthState
     const { error } = await supabase.auth.signInWithPassword(input);
     if (error) return { error: 'msg.auth.invalidCredentials' };
   } catch { return { error: 'msg.auth.loginNetworkFailed' }; }
+  await queueAnalyticsEvent('login');
   revalidatePath('/', 'layout');
   redirect(nextPath(formData));
 }
@@ -59,6 +61,7 @@ export async function register(_: AuthState, formData: FormData): Promise<AuthSt
     if (error) return { error: 'msg.auth.registerFailed' };
     if (!data.session) return { success: 'msg.auth.confirmEmail' };
   } catch { return { error: 'msg.auth.registerNetworkFailed' }; }
+  await queueAnalyticsEvent('sign_up');
   revalidatePath('/', 'layout');
   redirect(next);
 }

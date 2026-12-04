@@ -5,10 +5,22 @@ import { getCurrentProfile } from '@/lib/profile';
 import { getCurrentUser } from '@/lib/supabase/server';
 import { LocaleProvider } from '@/components/locale-provider';
 import { GoogleAnalytics } from '@/components/google-analytics';
+import { AnalyticsEventFlush } from '@/components/analytics-event-flush';
+import { baseOpenGraph, baseTwitter, getSiteUrl, SITE_NAME } from '@/lib/site';
+
+const description = 'Создавайте рекламные ролики и видео для соцсетей с помощью нейросетей.';
 
 export const metadata: Metadata = {
-  title: 'VIRAL / Studio',
-  description: 'Пространство для создания вирусного контента',
+  metadataBase: new URL(getSiteUrl()),
+  applicationName: SITE_NAME,
+  title: { default: SITE_NAME, template: `%s · ${SITE_NAME}` },
+  description,
+  // Private app and auth pages stay out of search results. Public pages opt in with index: true.
+  robots: { index: false, follow: false },
+  openGraph: { ...baseOpenGraph, title: SITE_NAME, description },
+  twitter: { ...baseTwitter, title: SITE_NAME, description },
+  // Google Search Console: set GOOGLE_SITE_VERIFICATION to the HTML-tag token, or verify by DNS.
+  verification: process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : undefined,
 };
 
 export const dynamic = 'force-dynamic';
@@ -24,6 +36,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           {children}
         </LocaleProvider>
         <GoogleAnalytics />
+        <AnalyticsEventFlush />
       </body>
     </html>
   );

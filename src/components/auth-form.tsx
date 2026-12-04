@@ -1,8 +1,9 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useEffect } from 'react';
 import { initialAuthState, type AuthState } from '@/lib/auth/types';
 import { useI18n } from '@/components/locale-provider';
+import { trackEvent } from '@/lib/analytics-events';
 
 type AuthAction = (state: AuthState, formData: FormData) => Promise<AuthState>;
 
@@ -17,6 +18,9 @@ export function AuthForm({ action, submitLabel, mode, next }: AuthFormProps) {
   const { t, tm } = useI18n();
   const [state, formAction, isPending] = useActionState(action, initialAuthState);
   const needsPassword = mode !== 'forgot';
+  // Sign-up with email confirmation returns a message instead of a redirect, so track it here.
+  const signedUp = mode === 'register' && Boolean(state.success);
+  useEffect(() => { if (signedUp) trackEvent('sign_up', { method: 'email' }); }, [signedUp]);
   return (
     <form className="auth-form" action={formAction}>
       {next && <input type="hidden" name="next" value={next} />}
