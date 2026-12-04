@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 for (const [path, heading] of [
+  ['/', /РОЛИКИ\s*БЕЗ\s*ПРОДАКШНА/],
   ['/login', 'ВОЙТИ'],
   ['/register', 'РЕГИСТРАЦИЯ'],
   ['/forgot-password', 'ВОССТАНОВИТЬ'],
@@ -53,4 +54,22 @@ test('guest routes show authentication UI and protect private pages', async ({ p
   await page.goto('/profile');
   await expect(page).toHaveURL(/\/login\?next=%2Fprofile/);
   expect(errors).toEqual([]);
+});
+
+test('landing page is indexable and private pages are not', async ({ page, request }) => {
+  await page.goto('/');
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /index, follow/);
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /opengraph-image/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
+  await page.goto('/login');
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+  const robots = await request.get('/robots.txt');
+  expect(robots.status()).toBe(200);
+  expect(await robots.text()).toContain('Disallow: /create');
+  const verification = await request.get('/google656117483d0e2b49.html', { maxRedirects: 0 });
+  expect(verification.status()).toBe(200);
+  expect(await verification.text()).toBe('google-site-verification: google656117483d0e2b49.html');
+  const sitemap = await request.get('/sitemap.xml');
+  expect(sitemap.status()).toBe(200);
+  expect(await sitemap.text()).toContain('<loc>');
 });

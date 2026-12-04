@@ -26,3 +26,19 @@ it('aborts an in-flight request when unmounted', () => {
   rendered.unmount();
   expect(signal?.aborted).toBe(true);
 });
+
+it('sends generation_complete only when the job finishes on this page', () => {
+  const gtag = vi.fn();
+  (window as Window & { gtag?: unknown }).gtag = gtag;
+  vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+  const props = { jobId: 'job', dispatchState: 'accepted', canCancel: false };
+  const rendered = render(<LocaleProvider locale="en"><GenerationStatus {...props} status="running" /></LocaleProvider>);
+  expect(gtag).not.toHaveBeenCalled();
+  rendered.rerender(<LocaleProvider locale="en"><GenerationStatus {...props} status="completed" /></LocaleProvider>);
+  expect(gtag).toHaveBeenCalledWith('event', 'generation_complete', {});
+  rendered.unmount();
+  gtag.mockClear();
+  render(<LocaleProvider locale="en"><GenerationStatus {...props} status="completed" /></LocaleProvider>);
+  expect(gtag).not.toHaveBeenCalled();
+  delete (window as Window & { gtag?: unknown }).gtag;
+});

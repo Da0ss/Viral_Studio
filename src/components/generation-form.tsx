@@ -1,9 +1,10 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useEffect } from 'react';
 import Link from 'next/link';
 import { submitGeneration } from '@/actions/generation';
 import { useI18n } from '@/components/locale-provider';
+import { trackEvent } from '@/lib/analytics-events';
 
 export function GenerationForm({ projects, requestId, enabled }: {
   projects: { id: string; name: string }[];
@@ -12,6 +13,7 @@ export function GenerationForm({ projects, requestId, enabled }: {
 }) {
   const { t, tm } = useI18n();
   const [state, action, pending] = useActionState(submitGeneration, {});
+  useEffect(() => { if (state.jobId) trackEvent('generation_start'); }, [state.jobId]);
   if (!enabled) return <p role="status">{t('generation.disabled')}</p>;
   if (state.jobId) return <section role="status"><p>{t('generation.queuedNotice')}</p><Link className="cta" href={`/generations/${state.jobId}`}><span>{t('generation.open')}</span></Link></section>;
   if (!projects.length) return <p>{t('generation.noWritableProjects')}</p>;
