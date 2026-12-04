@@ -66,6 +66,9 @@ test('landing page is indexable and private pages are not', async ({ page, reque
   const robots = await request.get('/robots.txt');
   expect(robots.status()).toBe(200);
   expect(await robots.text()).toContain('Disallow: /create');
+  const verification = await request.get('/google656117483d0e2b49.html', { maxRedirects: 0 });
+  expect(verification.status()).toBe(200);
+  expect(await verification.text()).toBe('google-site-verification: google656117483d0e2b49.html');
   const sitemap = await request.get('/sitemap.xml');
   expect(sitemap.status()).toBe(200);
   expect(await sitemap.text()).toContain('<loc>');

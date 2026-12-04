@@ -5,8 +5,11 @@ import { getSupabasePublicConfig, hasSupabasePublicConfig } from './config';
 // '/' is the public landing page; robots.txt and sitemap.xml are for crawlers.
 const publicPaths = new Set(['/', '/login', '/register', '/forgot-password', '/reset-password', '/robots.txt', '/sitemap.xml']);
 
+// Google Search Console ownership file (public/google<token>.html). It must stay reachable.
+const searchConsoleFile = /^\/google[0-9a-f]{8,32}\.html$/;
+
 function isPublicPath(pathname: string) {
-  return publicPaths.has(pathname) || pathname.startsWith('/auth/');
+  return publicPaths.has(pathname) || pathname.startsWith('/auth/') || searchConsoleFile.test(pathname);
 }
 
 function redirectWithSession(url: URL, response: NextResponse) {

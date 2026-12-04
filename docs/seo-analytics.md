@@ -11,10 +11,14 @@
 
 ### Google Search Console
 
-1. Add the site as a URL-prefix property.
-2. Choose the "HTML tag" method and copy the `content` value.
-3. Set `GOOGLE_SITE_VERIFICATION` in Vercel Production and redeploy.
-4. Click "Verify", then submit `https://<site>/sitemap.xml` in "Sitemaps".
+The site uses the "HTML file" method. `public/google656117483d0e2b49.html` is the ownership file.
+The proxy lets guests read it. Do not delete it: Google checks it again later.
+
+1. Deploy `main` to Production.
+2. In Search Console click "Verify".
+3. Open "Sitemaps" and submit `sitemap.xml`.
+
+`GOOGLE_SITE_VERIFICATION` is an optional second method (HTML tag).
 
 ## GA4 events
 
