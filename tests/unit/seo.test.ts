@@ -10,9 +10,9 @@ describe('site URL', () => {
     expect(getSiteUrl('https://studio.example/path?x=1', 'https://app.example')).toBe('https://studio.example');
   });
   it('falls back to the app URL, then to the production default', () => {
-    expect(getSiteUrl(undefined, 'https://app.example/')).toBe('https://app.example');
+    expect(getSiteUrl('', 'https://app.example/')).toBe('https://app.example');
     expect(getSiteUrl('not a url', '')).toBe(DEFAULT_SITE_URL);
-    expect(getSiteUrl('javascript:alert(1)', undefined)).toBe(DEFAULT_SITE_URL);
+    expect(getSiteUrl('javascript:alert(1)', '')).toBe(DEFAULT_SITE_URL);
   });
 });
 
