@@ -28,6 +28,6 @@ describe('robots.txt and sitemap.xml', () => {
   });
   it('lists only public pages', () => {
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://studio.example');
-    expect(sitemap().map(entry => entry.url)).toEqual(['https://studio.example/']);
+    expect(sitemap().map(entry => entry.url)).toEqual(['https://studio.example/', 'https://studio.example/pricing']);
   });
 });

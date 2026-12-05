@@ -122,6 +122,8 @@ it('reports an idempotent reuse', async () => {
 });
 
 it.each([
+  ['Plan generation limit reached', 402, 'msg.generation.planLimit'],
+  ['Plan monthly budget used up', 402, 'msg.generation.planBudget'],
   ['budget exhausted', 429, 'msg.generation.budgetExhausted'],
   ['Personal daily generation limit reached', 429, 'msg.generation.personalLimit'],
   ['media quota exceeded', 429, 'msg.generation.quota'],

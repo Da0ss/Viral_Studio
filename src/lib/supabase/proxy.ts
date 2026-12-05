@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getSupabasePublicConfig, hasSupabasePublicConfig } from './config';
 
 // '/' is the public landing page; robots.txt and sitemap.xml are for crawlers.
-const publicPaths = new Set(['/', '/login', '/register', '/forgot-password', '/reset-password', '/robots.txt', '/sitemap.xml']);
+const publicPaths = new Set(['/', '/pricing', '/login', '/register', '/forgot-password', '/reset-password', '/robots.txt', '/sitemap.xml']);
 
 // Google Search Console ownership file (public/google<token>.html). It must stay reachable.
 const searchConsoleFile = /^\/google[0-9a-f]{8,32}\.html$/;
@@ -30,7 +30,7 @@ export async function updateSession(request: NextRequest) {
 
   // Machine-to-machine auth is enforced by this exact handler, not user cookies.
   // Never expand this to a prefix covering other internal/API routes.
-  if (pathname === '/api/internal/media-cleanup' || pathname === '/api/internal/media-upload-reconcile' || pathname === '/api/internal/workers' || pathname === '/api/internal/worker-metrics') return response;
+  if (pathname === '/api/internal/media-cleanup' || pathname === '/api/internal/media-upload-reconcile' || pathname === '/api/internal/workers' || pathname === '/api/internal/worker-metrics' || pathname === '/api/billing/stripe-webhook') return response;
 
   if (!hasSupabasePublicConfig()) {
     if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'msg.common.serviceUnavailable' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });

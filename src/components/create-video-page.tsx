@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import type { Route } from 'next';
 import { useI18n } from '@/components/locale-provider';
 import { trackEvent } from '@/lib/analytics-events';
@@ -13,7 +14,10 @@ interface EnqueueResponse { jobId?: unknown; error?: unknown }
 const pricedModels = videoModels.filter(model => model.priced);
 const fieldStyle = { width: '100%', boxSizing: 'border-box', border: '1px solid var(--line)', background: 'transparent', color: 'var(--ink)', font: 'inherit', padding: 11 } as const;
 
-export default function CreateVideoPage({ projects }: { projects: { id: string; name: string }[] }) {
+export interface CreatePlanSummary { generationsLeft: number | null; generationLimit: number | null; budgetLeftMicroUsd: number; budgetMicroUsd: number }
+const usd = (microUsd: number) => `$${(microUsd / 1_000_000).toFixed(2)}`;
+
+export default function CreateVideoPage({ projects, plan = null }: { projects: { id: string; name: string }[]; plan?: CreatePlanSummary | null }) {
   const { t, tm } = useI18n();
   const router = useRouter();
   const [model, setModel] = useState<VideoModelId | ''>(pricedModels[0]?.id ?? '');
@@ -21,6 +25,7 @@ export default function CreateVideoPage({ projects }: { projects: { id: string; 
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsUpgrade, setNeedsUpgrade] = useState(false);
   // One idempotency key per (prompt, model, project); a retry of the same request reuses it.
   const request = useRef<{ signature: string; id: string } | null>(null);
 
@@ -53,6 +58,7 @@ export default function CreateVideoPage({ projects }: { projects: { id: string; 
         return;
       }
       // The server only returns msg.* keys; anything else falls back to a generic message.
+      setNeedsUpgrade(res.status === 402);
       setError(tm(typeof data.error === 'string' && isMessageKey(data.error) ? data.error : 'msg.generation.queueFailed'));
     } catch {
       setError(tm('msg.generation.queueNetworkFailed'));
@@ -86,7 +92,13 @@ export default function CreateVideoPage({ projects }: { projects: { id: string; 
       </label>
       <small id="create-prompt-count" style={{ color: 'var(--muted)', marginTop: -14 }}>{t('generation.promptCount', { count: prompt.trim().length, max: videoPromptLimits.max })}</small>
       <p>{t('generation.costNotice')}</p>
-      {error && <p className="auth-message error" role="alert">{error}</p>}
+      {plan && <p className="create-plan-note">
+        {plan.generationsLeft !== null && plan.generationLimit !== null
+          ? t('generation.planRemaining', { left: plan.generationsLeft, limit: plan.generationLimit })
+          : t('generation.planBudgetLeft', { left: usd(plan.budgetLeftMicroUsd), budget: usd(plan.budgetMicroUsd) })}
+        {' '}<Link href="/pricing">{t('generation.upgrade')}</Link>
+      </p>}
+      {error && <p className="auth-message error" role="alert">{error}{needsUpgrade && <> <Link href="/pricing">{t('generation.upgrade')}</Link></>}</p>}
       <button className="cta" type="submit" disabled={loading || !prompt.trim()}><span>{loading ? t('generation.submitting') : t('generation.submit')}</span></button>
     </form>
   </main>;

@@ -19,7 +19,9 @@ describe('trackEvent', () => {
   });
   it('accepts only known event names', () => {
     expect(isAnalyticsEvent('sign_up')).toBe(true);
-    expect(isAnalyticsEvent('purchase')).toBe(false);
+    expect(isAnalyticsEvent('begin_checkout')).toBe(true);
+    expect(isAnalyticsEvent('purchase')).toBe(true);
+    expect(isAnalyticsEvent('refund')).toBe(false);
     expect(isAnalyticsEvent(null)).toBe(false);
   });
 });
