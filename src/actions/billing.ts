@@ -71,7 +71,11 @@ export async function setRenewal(cancel: boolean): Promise<BillingActionState> {
     if (error || !row || row.provider !== 'stripe') return { error: 'msg.billing.noCardSubscription' };
     const subscription = await setSubscriptionCancelAtPeriodEnd(String(row.provider_subscription_id), cancel);
     const args = subscriptionToApplyArgs(subscription, new Date());
-    if (args) await admin.rpc('billing_apply_stripe_subscription', args);
+    if (args) {
+      const { error: applyError } = await admin.rpc('billing_apply_stripe_subscription', args);
+      // Stripe already changed the subscription; the webhook will catch the DB up. Log only the code.
+      if (applyError) console.error('[billing] renewal apply failed', { code: applyError.code });
+    }
     revalidatePath('/pricing');
     return { ok: true };
   } catch {
