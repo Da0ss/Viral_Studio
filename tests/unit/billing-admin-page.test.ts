@@ -31,3 +31,21 @@ it('does not flag recentFailed when the recent decisions query succeeds', async 
   const element = await load();
   expect(element.props.recentFailed).toBe(false);
 });
+
+it('loads subscription conflicts through the admin RPC and passes them to the view', async () => {
+  const rows = [{ id: 'c1', user_id: 'u1', existing_subscription_id: 'sub_a', incoming_subscription_id: 'sub_b' }];
+  mocks.rpc.mockImplementation(async (name: string) => ({ data: name === 'billing_list_subscription_conflicts' ? rows : [], error: null }));
+  const element = await load();
+  expect(mocks.rpc).toHaveBeenCalledWith('billing_list_subscription_conflicts');
+  expect(element.props.conflicts).toEqual(rows);
+  expect(element.props.conflictsFailed).toBe(false);
+});
+
+it('passes conflictsFailed and no rows when the conflicts RPC fails', async () => {
+  mocks.rpc.mockImplementation(async (name: string) => name === 'billing_list_subscription_conflicts'
+    ? { data: null, error: { code: 'PGRST500' } }
+    : { data: [], error: null });
+  const element = await load();
+  expect(element.props.conflictsFailed).toBe(true);
+  expect(element.props.conflicts).toEqual([]);
+});
