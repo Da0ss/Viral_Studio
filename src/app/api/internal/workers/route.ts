@@ -39,14 +39,14 @@ export async function GET(request: Request) {
   const durationMs = Date.now() - startedAt;
   console.info(JSON.stringify({
     event: 'worker_batch_finished', route: '/api/internal/workers', correlationId,
-    counts: { started: result.started, confirmed: result.confirmed, failed: result.failed, queues: result.queues },
+    counts: { started: result.started, confirmed: result.confirmed, failed: result.failed, skipped: result.skipped, queues: result.queues },
     deadlineReached: result.deadlineReached, durationMs,
   }));
   return respond({
     correlationId,
     checked: result.started,
     confirmed: result.failed === 0,
-    counts: { started: result.started, completed: result.confirmed, failed: result.failed, queues: result.queues },
+    counts: { started: result.started, completed: result.confirmed, failed: result.failed, skipped: result.skipped, queues: result.queues },
     deadlineReached: result.deadlineReached,
   }, result.failed > 0 ? 503 : 200);
 }

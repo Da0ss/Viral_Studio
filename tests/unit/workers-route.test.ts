@@ -53,3 +53,14 @@ test('does not invoke queues when all workers are disabled', async () => {
   expect(response.status).toBe(503); expect(response.headers.get('cache-control')).toBe('no-store');
   expect(mocks.cleanup).not.toHaveBeenCalled(); expect(mocks.reconcile).not.toHaveBeenCalled(); expect(mocks.generation).not.toHaveBeenCalled();
 });
+
+test('lease-race skips return 200 with skipped counts, a failed job still returns 503', async () => {
+  mocks.generation.mockResolvedValueOnce({ claimed: 1, advanced: 0, skipped: 1 }).mockResolvedValue({ claimed: 0, advanced: 0, skipped: 0 });
+  const ok = await GET(new Request('https://app.test/api/internal/workers'));
+  expect(ok.status).toBe(200);
+  expect(await ok.json()).toMatchObject({ confirmed: true, counts: { failed: 0, skipped: 1 } });
+  mocks.generation.mockReset(); mocks.generation.mockResolvedValue({ claimed: 1, advanced: 0, skipped: 0 });
+  const bad = await GET(new Request('https://app.test/api/internal/workers'));
+  expect(bad.status).toBe(503);
+  expect(await bad.json()).toMatchObject({ confirmed: false, counts: { failed: 1, skipped: 0 } });
+});

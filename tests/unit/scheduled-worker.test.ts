@@ -47,11 +47,21 @@ test('stops retrying a failed queue and continues other queues', async () => {
   expect(result).toMatchObject({ started: 5, confirmed: 4, failed: 1 });
 });
 
-test('treats uncertain and malformed generation acknowledgements as failures', async () => {
+test('treats unaccounted jobs and malformed generation acknowledgements as failures', async () => {
+  for (const value of [{ claimed: 2, advanced: 1 }, { claimed: 2, advanced: 1, skipped: 0 }, { claimed: 1, advanced: 0, skipped: -1 },
+    { claimed: 1, advanced: 0, skipped: 'x' }, { claimed: 1, advanced: 1, skipped: 1 }]) {
+    const result = await drainScheduledWorkers({
+      deadlineAt: 10_000, now: () => 0,
+      queues: [{ name: 'generation', reserveMs: 1, runOne: async () => value }],
+    });
+    expect(result, JSON.stringify(value)).toMatchObject({ started: 1, confirmed: 0, failed: 1, skipped: 0 });
+  }
+});
+
+test('counts skipped (lease race) jobs as skipped, not failed', async () => {
   const result = await drainScheduledWorkers({
-    deadlineAt: 10_000,
-    now: () => 0,
-    queues: [{ name: 'generation', reserveMs: 1, runOne: async () => ({ claimed: 2, advanced: 1 }) }],
+    deadlineAt: 10_000, now: () => 0, maxItemsPerQueue: 1,
+    queues: [{ name: 'generation', reserveMs: 1, runOne: async () => ({ claimed: 2, advanced: 1, skipped: 1 }) }],
   });
-  expect(result).toMatchObject({ started: 1, confirmed: 0, failed: 1 });
+  expect(result).toMatchObject({ started: 1, confirmed: 1, failed: 0, skipped: 1, queues: { generation: { skipped: 1, failed: 0 } } });
 });

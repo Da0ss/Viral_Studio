@@ -29,9 +29,22 @@ const cancelRetryWindowMs = 15 * 60_000;
 const codeOf = (error: unknown) => error instanceof VideoProviderError ? error.code : 'temporary';
 const enabled = () => process.env.GENERATION_ENABLED === 'true';
 
-async function acknowledged(admin: ReturnType<typeof createAdminClient>, name: string, args: Record<string, unknown>) {
+/**
+ * ok: the step was applied. skipped: the RPC answered without error but matched no row (lease lost
+ * or the job was finalized by a concurrent worker/cancel): an expected race. failed: the RPC errored.
+ */
+type StepResult = 'ok' | 'skipped' | 'failed';
+
+function skipped(jobId: string, rpc: string): StepResult {
+  // Identifiers only: never log prompts, provider bodies or secrets.
+  console.warn('[generation] skipped', { jobId, rpc });
+  return 'skipped';
+}
+
+async function acknowledged(admin: ReturnType<typeof createAdminClient>, name: string, args: Record<string, unknown>): Promise<StepResult> {
   const { data, error } = await admin.rpc(name, args);
-  return !error && data === true;
+  if (error) return 'failed';
+  return data === true ? 'ok' : skipped(String(args.target_job), name);
 }
 
 async function isCompleted(admin: ReturnType<typeof createAdminClient>, id: string) {
@@ -54,7 +67,7 @@ async function retryCancel(admin: ReturnType<typeof createAdminClient>, id: stri
   });
 }
 
-async function advance(admin: ReturnType<typeof createAdminClient>, job: ClaimedJob, deadlineAt?: number): Promise<boolean> {
+async function advance(admin: ReturnType<typeof createAdminClient>, job: ClaimedJob, deadlineAt?: number): Promise<StepResult> {
   const { job_id: id, lease_token: leaseToken } = job;
   // Before the multimodel migration the claim RPCs omit provider/model; hosted CHECKs pin every
   // row to the legacy pair. Only an absent field falls back; explicit null/other stays unsupported.
@@ -76,12 +89,12 @@ async function advance(admin: ReturnType<typeof createAdminClient>, job: Claimed
       target_job: id, token: leaseToken,
     });
     if (authorizationError || authorized !== true) {
-      return !authorizationError && authorized === false ? isCompleted(admin, id).then(async completed => {
-        if (completed) return true;
-        const { data: state } = await admin.from('generation_jobs').select('status,dispatch_state,last_error_code').eq('id', id).maybeSingle();
-        // The dispatch gate also finalizes (no charge) queued jobs whose catalog model was disabled.
-        return state?.status === 'cancelled' || (state?.status === 'failed' && state?.dispatch_state === 'finalized');
-      }) : false;
+      if (authorizationError) return 'failed';
+      if (await isCompleted(admin, id)) return 'ok';
+      const { data: state } = await admin.from('generation_jobs').select('status,dispatch_state,last_error_code').eq('id', id).maybeSingle();
+      // The dispatch gate also finalizes (no charge) queued jobs whose catalog model was disabled.
+      const finalized = state?.status === 'cancelled' || (state?.status === 'failed' && state?.dispatch_state === 'finalized');
+      return finalized ? 'ok' : skipped(id, 'authorize_generation_dispatch');
     }
     try {
       const { requestPath, requestId } = await adapter.submit(job.prompt, deadlineAt, id);
@@ -95,7 +108,7 @@ async function advance(admin: ReturnType<typeof createAdminClient>, job: Claimed
         // expired-lease guard to classify as uncertain; never resubmit it.
         return acknowledged(admin, 'mark_generation_uncertain', { target_job: id, token: leaseToken, error_code: 'submit_ack_persist_failed' });
       }
-      return true;
+      return 'ok';
     } catch (error) {
       const code = codeOf(error);
       if (error instanceof VideoProviderError && (code === 'rejected' || code === 'unconfigured')) {
@@ -149,7 +162,8 @@ async function advance(admin: ReturnType<typeof createAdminClient>, job: Claimed
   const { data: resultLease, error: resultLeaseError } = await admin.rpc('extend_generation_lease', {
     target_job: id, token: leaseToken,
   });
-  if (resultLeaseError || resultLease !== true) return false;
+  if (resultLeaseError) return 'failed';
+  if (resultLease !== true) return skipped(id, 'extend_generation_lease');
 
   let bytes: Uint8Array;
   try {
@@ -166,11 +180,13 @@ async function advance(admin: ReturnType<typeof createAdminClient>, job: Claimed
   }
 
   const { data: path, error: pathError } = await admin.rpc('prepare_generation_output', { target_job: id, token: leaseToken });
-  if (pathError || typeof path !== 'string') return false;
+  if (pathError) return 'failed';
+  if (typeof path !== 'string') return skipped(id, 'prepare_generation_output');
   const { data: uploadLease, error: uploadLeaseError } = await admin.rpc('extend_generation_lease', {
     target_job: id, token: leaseToken,
   });
-  if (uploadLeaseError || uploadLease !== true) return false;
+  if (uploadLeaseError) return 'failed';
+  if (uploadLease !== true) return skipped(id, 'extend_generation_lease');
   const storage = admin.storage.from('project-media');
   // A prior worker may have uploaded bytes and died before the DB commit. Keep
   // the canonical object immutable; conflicts are verified below, never replaced.
@@ -194,30 +210,36 @@ async function advance(admin: ReturnType<typeof createAdminClient>, job: Claimed
   const { data: finalizeLease, error: finalizeLeaseError } = await admin.rpc('extend_generation_lease', {
     target_job: id, token: leaseToken,
   });
-  if (finalizeLeaseError || finalizeLease !== true) return false;
+  if (finalizeLeaseError) return 'failed';
+  if (finalizeLease !== true) return skipped(id, 'extend_generation_lease');
   const { data: assetId, error: completeError } = await admin.rpc('finish_generation_success', {
     target_job: id, token: leaseToken, output_size_bytes: bytes.byteLength,
   });
   if (completeError || !assetId) {
     // An RPC can commit while its response is lost. Preserve immutable bytes;
     // the next fenced lease checks the row and safely retries finalization.
-    if (await isCompleted(admin, id)) return true;
+    if (await isCompleted(admin, id)) return 'ok';
     return acknowledged(admin, 'retry_generation_poll', { target_job: id, token: leaseToken, delay_seconds: 30, error_code: 'database_finalize_retry' });
   }
-  return true;
+  return 'ok';
 }
 
 /** Called by the exact-auth cron aggregator. The feature flag is fail-closed. */
-export async function runGenerationWorkerBatch(batchSize = 1, deadlineAt?: number): Promise<{ claimed: number; advanced: number }> {
-  if (!enabled()) return { claimed: 0, advanced: 0 };
+export async function runGenerationWorkerBatch(batchSize = 1, deadlineAt?: number): Promise<{ claimed: number; advanced: number; skipped: number }> {
+  if (!enabled()) return { claimed: 0, advanced: 0, skipped: 0 };
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > maxBatchSize) throw new Error('Invalid generation worker batch size.');
   const admin = createAdminClient({ requestTimeoutMs: 30_000, ...(deadlineAt === undefined ? {} : { deadlineAt }) });
   const { data, error } = await admin.rpc('claim_generation_jobs', { batch_size: batchSize });
   if (error) throw new Error('Could not claim generation jobs.');
   const jobs = (data ?? []) as ClaimedJob[];
   let advanced = 0;
-  for (const job of jobs) if (await advance(admin, job, deadlineAt)) advanced += 1;
-  return { claimed: jobs.length, advanced };
+  let skippedJobs = 0;
+  for (const job of jobs) {
+    const step = await advance(admin, job, deadlineAt);
+    if (step === 'ok') advanced += 1;
+    if (step === 'skipped') skippedJobs += 1;
+  }
+  return { claimed: jobs.length, advanced, skipped: skippedJobs };
 }
 
 /** User detail polling: RLS is checked by the route before this service-role claim. */
@@ -227,6 +249,6 @@ export async function advanceGenerationJob(jobId: string, viewerId: string): Pro
   const { data, error } = await admin.rpc('claim_generation_job_for_view', { target_job: jobId, viewer_id: viewerId });
   if (error) throw new Error('Could not advance this generation.');
   const jobs = (data ?? []) as ClaimedJob[];
-  for (const job of jobs) if (await advance(admin, job)) return true;
+  for (const job of jobs) if (await advance(admin, job) === 'ok') return true;
   return false;
 }
