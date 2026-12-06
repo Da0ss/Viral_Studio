@@ -20,7 +20,7 @@ it('ignores an unknown event name', () => {
   vi.useFakeTimers();
   const gtag = vi.fn();
   (window as Window & { gtag?: unknown }).gtag = gtag;
-  document.cookie = 'vs_ga_event=purchase; Path=/';
+  document.cookie = 'vs_ga_event=refund; Path=/';
   render(<AnalyticsEventFlush />);
   act(() => { vi.advanceTimersByTime(1000); });
   expect(gtag).not.toHaveBeenCalled();

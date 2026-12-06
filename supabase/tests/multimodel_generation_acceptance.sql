@@ -2,6 +2,11 @@
 -- across models, provider request ids, claim outputs and operator pricing.
 begin;
 
+-- Billing (20261205120000): the owner fixture is on Studio so this file can create
+-- more than the 3 monthly Free generations. Plan limits are covered in billing_acceptance.sql.
+insert into private.billing_subscriptions(user_id,plan,provider,status,provider_subscription_id,current_period_start,current_period_end)
+  values ('11111111-1111-4111-8111-111111111111','studio','kaspi','active','kaspi-VS-FIXTUR',now()-interval '1 day',now()+interval '30 days');
+
 -- Catalog shape and seeds (database owner).
 do $$ begin
   if (select count(*) from private.generation_models) <> 5 then raise exception 'Unexpected catalog seed count'; end if;

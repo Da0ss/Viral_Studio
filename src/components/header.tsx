@@ -8,9 +8,9 @@ import { logout } from '@/actions/auth';
 import type { StudioRoute } from '@/types/studio';
 import { useI18n } from '@/components/locale-provider';
 
-const navigation: Array<{ href: StudioRoute; key: 'nav.create' | 'nav.projects' | 'nav.team' | 'nav.media' }> = [
+const navigation: Array<{ href: StudioRoute; key: 'nav.create' | 'nav.projects' | 'nav.team' | 'nav.media' | 'nav.pricing' }> = [
   { href: '/create', key: 'nav.create' }, { href: '/projects', key: 'nav.projects' },
-  { href: '/team', key: 'nav.team' }, { href: '/media', key: 'nav.media' },
+  { href: '/team', key: 'nav.team' }, { href: '/media', key: 'nav.media' }, { href: '/pricing', key: 'nav.pricing' },
 ];
 
 interface HeaderProps { user: { email?: string | null; name?: string } | null; }

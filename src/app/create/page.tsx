@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { getOrganizations } from '@/lib/projects';
 import { createClient } from '@/lib/supabase/server';
 import CreateVideoPage from '@/components/create-video-page';
+import { getBillingStatus } from '@/lib/billing';
 
 export interface CreateProject { id: string; name: string }
 
@@ -23,5 +24,12 @@ async function getGenerationProjects(): Promise<CreateProject[]> {
 
 export default async function CreatePage() {
   if (!(await getOrganizations()).length) redirect('/onboarding');
-  return <CreateVideoPage projects={await getGenerationProjects()} />;
+  const [projects, billing] = await Promise.all([getGenerationProjects(), getBillingStatus()]);
+  const plan = billing ? {
+    generationsLeft: billing.generationLimit === null ? null : Math.max(0, billing.generationLimit - billing.generationsUsed),
+    generationLimit: billing.generationLimit,
+    budgetLeftMicroUsd: Math.max(0, billing.budgetMicroUsd - billing.usedMicroUsd),
+    budgetMicroUsd: billing.budgetMicroUsd,
+  } : null;
+  return <CreateVideoPage projects={projects} plan={plan} />;
 }

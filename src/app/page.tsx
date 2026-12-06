@@ -33,6 +33,7 @@ export default async function Home() {
         <p className="subtitle">{t('landing.subtitle')}</p>
         <div className="landing-actions">
           <Link className="cta" href="/register"><span>{t('landing.register')}</span><i className="icon ph ph-arrow-right" aria-hidden="true" /></Link>
+          <Link className="landing-login" href="/pricing">{t('landing.pricing')}</Link>
           <Link className="landing-login" href="/login">{t('landing.login')}</Link>
         </div>
       </section>

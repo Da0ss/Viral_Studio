@@ -24,6 +24,7 @@ const bodySchema = z.strictObject({
 const maxBodyChars = 8_000;
 
 function statusFor(code: string) {
+  if (code === 'msg.generation.planLimit' || code === 'msg.generation.planBudget') return 402;
   if (code === 'msg.generation.budgetExhausted' || code === 'msg.generation.personalLimit' || code === 'msg.generation.quota') return 429;
   if (code === 'msg.generation.forbidden') return 403;
   if (code === 'msg.generation.keyConflict') return 409;

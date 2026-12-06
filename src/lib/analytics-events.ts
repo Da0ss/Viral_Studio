@@ -2,6 +2,7 @@
 // Never put an email, a name, a prompt or another personal value in the params.
 export const analyticsEvents = [
   'sign_up', 'login', 'generation_start', 'generation_complete', 'generation_fail', 'video_download',
+  'begin_checkout', 'purchase',
 ] as const;
 
 export type AnalyticsEvent = (typeof analyticsEvents)[number];
