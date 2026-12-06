@@ -6,8 +6,6 @@ import { createDeadlineFetch } from '@/lib/deadline-fetch';
 // callers cannot select a different model, provider, resolution, or duration.
 export const VIDEO_MODEL = 'Lightricks/LTX-Video-0.9.7-distilled';
 export const VIDEO_PROVIDER = 'fal-ai';
-export const VIDEO_COST_MICRO_USD = 50_000; // conservative reservation: $0.05
-export const VIDEO_DAILY_BUDGET_MICRO_USD = 1_000_000;
 const modelPath = '/fal-ai/ltx-video-13b-distilled';
 const router = 'https://router.huggingface.co/fal-ai';
 const maxBytes = 50 * 1024 * 1024;

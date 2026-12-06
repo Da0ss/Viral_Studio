@@ -1,6 +1,6 @@
 // GA4 product events. The list is closed so a typo cannot create a new event in the report.
 // Never put an email, a name, a prompt or another personal value in the params.
-export const analyticsEvents = [
+const analyticsEvents = [
   'sign_up', 'login', 'generation_start', 'generation_complete', 'generation_fail', 'video_download',
   'begin_checkout', 'purchase',
 ] as const;

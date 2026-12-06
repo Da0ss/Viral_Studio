@@ -93,7 +93,7 @@ const kk: Messages = {
 };
 
 export const dictionaries: Record<Locale, Messages> = { ru, en, kk };
-export function getMessages(locale: Locale): Messages { return dictionaries[locale] ?? ru; }
+function getMessages(locale: Locale): Messages { return dictionaries[locale] ?? ru; }
 export function translate(locale: Locale, key: MessageKey, vars?: Record<string, string | number>): string {
   let value: string = getMessages(locale)[key];
   for (const [name, replacement] of Object.entries(vars ?? {})) value = value.replaceAll(`{${name}}`, String(replacement));

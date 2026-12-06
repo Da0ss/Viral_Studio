@@ -4,7 +4,7 @@ import { getCurrentProfile } from '@/lib/profile';
 import { translate, type Locale, type MessageKey } from '@/lib/i18n/messages';
 
 // Guests have no saved language yet, so they get Russian until a guest language switch exists.
-export const getServerLocale = cache(async (): Promise<Locale> => {
+const getServerLocale = cache(async (): Promise<Locale> => {
   try { return (await getCurrentProfile())?.language ?? 'ru'; } catch { return 'ru'; }
 });
 
