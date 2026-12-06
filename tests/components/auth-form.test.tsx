@@ -18,3 +18,10 @@ it.each([
   fireEvent.submit(screen.getByRole('button', { name: 'Go' }).closest('form')!);
   expect((await screen.findByRole('alert')).textContent).toBe(errorText);
 });
+
+it("change mode shows a code input and a send-code button", () => {
+  const noop = async (): Promise<AuthState> => ({});
+  render(<LocaleProvider locale="en"><AuthForm action={noop} sendCode={noop} submitLabel="Go" mode="change" /></LocaleProvider>);
+  expect(screen.getByLabelText("Emailed code")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Send code" })).toBeTruthy();
+});
