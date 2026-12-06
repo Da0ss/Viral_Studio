@@ -28,5 +28,5 @@ Remaining release blockers: [implementation progress](docs/implementation-progre
 The application is not yet production-ready; authenticated browser, database
 isolation and generation-worker acceptance are still required.
 
-The old static prototype remains available through `pnpm legacy:dev` and
-`pnpm legacy:build`; it is not the production application.
+The old static prototype was removed on 2026-12-06. The root `style.css`,
+`local.css` and `polish.css` stay: `src/styles/globals.css` imports them.
