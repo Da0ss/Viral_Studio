@@ -68,6 +68,29 @@ it('passes the server-authenticated identity, never request body claims, to the 
   expect(response.headers.get('cache-control')).toBe('private, no-store');
 });
 
+it('reports the job status read after advancing, not the one read before', async () => {
+  mocks.lookup
+    .mockResolvedValueOnce({ data: { id, project_id: 'project', status: 'queued' }, error: null })
+    .mockResolvedValueOnce({ data: { id, project_id: 'project', status: 'completed' }, error: null });
+  const response = await call();
+  expect(mocks.advance).toHaveBeenCalledWith(id, userId);
+  expect(mocks.lookup).toHaveBeenCalledTimes(2);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ advanced: true, status: 'completed' });
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
+});
+
+it('does not return a stale status when the post-advance re-read fails', async () => {
+  mocks.lookup
+    .mockResolvedValueOnce({ data: { id, project_id: 'project', status: 'queued' }, error: null })
+    .mockResolvedValueOnce({ data: null, error: new Error('private policy details') });
+  const response = await call();
+  expect(mocks.advance).toHaveBeenCalledWith(id, userId);
+  expect(response.status).toBe(503);
+  expect(await response.json()).toEqual({ error: 'Temporarily unavailable' });
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
+});
+
 it('redacts worker failures and does not cache error responses', async () => {
   mocks.advance.mockRejectedValue(new Error('secret credential'));
   const response = await call();
