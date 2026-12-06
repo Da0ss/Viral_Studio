@@ -47,9 +47,18 @@ describe('billing helpers', () => {
   afterEach(() => vi.unstubAllEnvs());
   it('recognises operators case-insensitively', () => {
     vi.stubEnv('BILLING_ADMIN_EMAILS', ' Owner@Example.com , second@example.com');
-    expect(isBillingAdmin('owner@example.com')).toBe(true);
-    expect(isBillingAdmin('other@example.com')).toBe(false);
+    const confirmed = (email: string) => ({ email, email_confirmed_at: '2026-12-01T00:00:00Z' });
+    expect(isBillingAdmin(confirmed('owner@example.com'))).toBe(true);
+    expect(isBillingAdmin(confirmed('OWNER@example.com'))).toBe(true);
+    expect(isBillingAdmin(confirmed('other@example.com'))).toBe(false);
     expect(isBillingAdmin(null)).toBe(false);
+    expect(isBillingAdmin({ email: null, email_confirmed_at: '2026-12-01T00:00:00Z' })).toBe(false);
+  });
+  it('refuses an operator email that is not confirmed', () => {
+    vi.stubEnv('BILLING_ADMIN_EMAILS', 'owner@example.com');
+    expect(isBillingAdmin({ email: 'owner@example.com', email_confirmed_at: null })).toBe(false);
+    expect(isBillingAdmin({ email: 'owner@example.com', email_confirmed_at: undefined })).toBe(false);
+    expect(isBillingAdmin({ email: 'owner@example.com' })).toBe(false);
   });
   it('uses only https Kaspi links', () => {
     vi.stubEnv('KASPI_PAY_URL', 'https://pay.kaspi.kz/pay/abc');

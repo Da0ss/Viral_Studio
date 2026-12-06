@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'Kaspi', robots: { index: false, foll
 // Operator page for confirming Kaspi transfers. Hidden (404) for everyone not in BILLING_ADMIN_EMAILS.
 export default async function BillingAdminPage({ searchParams }: { searchParams: Promise<{ notice?: string | string[]; ref?: string | string[] }> }) {
   const user = await getCurrentUser();
-  if (!user || !isBillingAdmin(user.email)) notFound();
+  if (!user || !isBillingAdmin(user)) notFound();
   const [{ t, locale }, params] = await Promise.all([getServerTranslator(), searchParams]);
   const admin = createAdminClient({ requestTimeoutMs: 8_000 });
   const [pending, recent] = await Promise.all([

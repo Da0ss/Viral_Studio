@@ -82,7 +82,7 @@ export async function setRenewal(cancel: boolean): Promise<BillingActionState> {
 
 async function requireAdmin() {
   const { user } = await currentUser();
-  return user && isBillingAdmin(user.email) ? user.email! : null;
+  return user && isBillingAdmin(user) ? user.email! : null;
 }
 
 type OperatorRpc = 'billing_approve_manual_request' | 'billing_reject_manual_request' | 'billing_undo_manual_decision';
