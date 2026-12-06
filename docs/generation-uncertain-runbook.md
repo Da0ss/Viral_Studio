@@ -69,6 +69,26 @@ Only an operator with service-role access resolves it, one job at a time.
    `uncertain` (someone resolved it already). Re-run step 1 instead of
    retrying.
 
+### `last_error_code = 'cancel_retry_exhausted'`
+
+This job was cancelled by the user after the provider accepted the request
+(`provider_request_path` is set), and the worker could not finish it within
+15 minutes (cancel, poll, download, storage or finalize kept failing). The
+provider may already have produced the video, so the job must be charged if it
+did. Never call `reconcile_generation_submission(id, false)` on it: the
+function now returns `false` and changes nothing. Instead reconcile with
+`true` and the job's existing `provider_request_path`:
+
+```sql
+select public.reconcile_generation_submission(
+  '<job id>', true, '<provider_request_path of the job>');
+```
+
+The job returns to `cancelling`, the worker polls again and, if the video
+exists, saves and charges it. The 15-minute window counts from the original
+`cancel_requested_at`, so a job that is still failing may return to
+`uncertain` quickly; check the provider and the logs before repeating.
+
 A duplicate `provider_request_id` is a different problem: if
 `record_generation_submission` fails with a unique violation (23505) the worker
 marks the job uncertain with `submit_ack_persist_failed`. That means the

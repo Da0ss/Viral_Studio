@@ -338,6 +338,72 @@ const blobOf = (bytes: Uint8Array) => ({
   arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
 });
 
+// R1: every retry branch of a cancelling job must stop at the same 15-minute window as cancel_retry.
+const cancellingFalCompleted = (results: RpcResults = {}) => {
+  mocks.rpc.mockImplementation(async (name: string) => {
+    if (name === 'claim_generation_jobs') return { data: [cancellingFal()], error: null };
+    const result = results[name];
+    return result ? { error: null, ...result } : { data: true, error: null };
+  });
+  mocks.falCancel.mockRejectedValue(new MockedProviderError('x', 'already_completed'));
+  mocks.falPoll.mockResolvedValue({ status: 'completed', url: 'https://v3.fal.media/x.mp4' });
+};
+const expectUncertain = () => {
+  expect(mocks.rpc).toHaveBeenCalledWith('mark_generation_uncertain', expect.objectContaining({ error_code: 'cancel_retry_exhausted' }));
+  expect(mocks.rpc).not.toHaveBeenCalledWith('retry_generation_poll', expect.anything());
+  expect(mocks.rpc).not.toHaveBeenCalledWith('finish_generation_cancel', expect.anything());
+};
+const prepared = { prepare_generation_output: { data: 'projects/p/j/generation.mp4' } };
+
+it('R1: a cancelling job past the window goes uncertain on a temporary download error', async () => {
+  cancellingFalCompleted(prepared);
+  mocks.download.mockRejectedValue(new MockedProviderError('x', 'temporary'));
+  cancelRequestedAgo(120);
+  await runGenerationWorkerBatch(1);
+  expectUncertain();
+});
+
+it('R1: a cancelling job past the window goes uncertain on storage_retry', async () => {
+  cancellingFalCompleted(prepared);
+  mocks.upload.mockResolvedValue({ data: null, error: new Error('storage') });
+  mocks.storageDownload.mockResolvedValue({ data: null, error: new Error('missing') });
+  cancelRequestedAgo(120);
+  await runGenerationWorkerBatch(1);
+  expectUncertain();
+});
+
+it('R1: a cancelling job past the window goes uncertain on output_conflict', async () => {
+  cancellingFalCompleted(prepared);
+  mocks.upload.mockResolvedValue({ data: null, error: new Error('exists') });
+  mocks.storageDownload.mockResolvedValue({ data: { size: generated.byteLength + 1, arrayBuffer: async () => new ArrayBuffer(0) }, error: null });
+  cancelRequestedAgo(120);
+  await runGenerationWorkerBatch(1);
+  expectUncertain();
+});
+
+it('R1: a cancelling job past the window goes uncertain on database_finalize_retry', async () => {
+  cancellingFalCompleted({ ...prepared, finish_generation_success: { data: null, error: new Error('db') } });
+  cancelRequestedAgo(120);
+  await runGenerationWorkerBatch(1);
+  expectUncertain();
+});
+
+it('R1: the same branches keep retrying inside the window', async () => {
+  cancellingFalCompleted({ ...prepared, finish_generation_success: { data: null, error: new Error('db') } });
+  cancelRequestedAgo(1);
+  await runGenerationWorkerBatch(1);
+  expect(mocks.rpc).toHaveBeenCalledWith('retry_generation_poll', expect.objectContaining({ error_code: 'database_finalize_retry' }));
+  expect(mocks.rpc).not.toHaveBeenCalledWith('mark_generation_uncertain', expect.anything());
+});
+
+it('R1: a job that is not cancelling is never marked uncertain by these branches', async () => {
+  completedPipeline({ finish_generation_success: { data: null, error: new Error('db') } });
+  mocks.savedJob.mockResolvedValue({ data: { cancel_requested_at: new Date(Date.now() - 120 * 60_000).toISOString() } });
+  await runGenerationWorkerBatch(1);
+  expect(mocks.rpc).toHaveBeenCalledWith('retry_generation_poll', expect.objectContaining({ error_code: 'database_finalize_retry' }));
+  expect(mocks.rpc).not.toHaveBeenCalledWith('mark_generation_uncertain', expect.anything());
+});
+
 it('rejects invalid batch sizes and claim errors', async () => {
   await expect(runGenerationWorkerBatch(0)).rejects.toThrow('Invalid generation worker batch size.');
   await expect(runGenerationWorkerBatch(9)).rejects.toThrow('Invalid generation worker batch size.');
