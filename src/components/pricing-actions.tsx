@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/components/locale-provider';
 import { requestKaspiPayment, setRenewal, startCardCheckout, type BillingActionState } from '@/actions/billing';
@@ -42,19 +43,47 @@ export function PlanPayButtons({ plan, card, kaspi }: { plan: PaidPlanId; card: 
       <span>{redirecting ? t('pricing.redirecting') : t('pricing.payCard')}</span>
     </button>}
     {kaspi && <button className="ghost-button plan-kaspi" type="button" onClick={payWithKaspi} disabled={pending || redirecting}>{t('pricing.payKaspi')}</button>}
-    {result?.reference && result.amountKzt ? <KaspiInstructions reference={result.reference} amountKzt={result.amountKzt} url={result.url} /> : null}
+    {result?.reference && result.amountKzt ? <KaspiInstructions key={result.reference} reference={result.reference} amountKzt={result.amountKzt} url={result.url} openQr /> : null}
     {error && <p className="auth-message error" role="alert">{error}</p>}
   </div>;
 }
 
-export function KaspiInstructions({ reference, amountKzt, url }: { reference: string; amountKzt: number; url?: string | null }) {
+/** Kaspi request: the reference code inline, and the Kaspi QR in a modal over the page. */
+export function KaspiInstructions({ reference, amountKzt, url, openQr = false }: { reference: string; amountKzt: number; url?: string | null; openQr?: boolean }) {
   const { t } = useI18n();
+  const [qrOpen, setQrOpen] = useState(openQr);
   return <div className="kaspi-request" role="status">
     <b>{t('pricing.kaspiTitle')}</b>
     <p>{t('pricing.kaspiText', { amount: formatKzt(amountKzt), reference })}</p>
     <code>{reference}</code>
+    <button className="ghost-button" type="button" onClick={() => setQrOpen(true)}>{t('pricing.kaspiShowQr')}</button>
     {url && <a className="landing-login" href={url} target="_blank" rel="noopener noreferrer">{t('pricing.kaspiOpen')}</a>}
+    {qrOpen && <KaspiQrDialog reference={reference} amountKzt={amountKzt} url={url} close={() => setQrOpen(false)} />}
   </div>;
+}
+
+function KaspiQrDialog({ reference, amountKzt, url, close }: { reference: string; amountKzt: number; url?: string | null; close: () => void }) {
+  const { t } = useI18n();
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current; const trigger = document.activeElement as HTMLElement | null; element?.showModal();
+    return () => { element?.close(); if (trigger?.isConnected) trigger.focus(); };
+  }, []);
+  // A click on the dialog element itself (not its content) is a click on the backdrop.
+  return <dialog ref={dialog} className="project-modal kaspi-dialog" aria-labelledby="kaspi-dialog-title"
+    onCancel={event => { event.preventDefault(); close(); }} onClick={event => { if (event.target === event.currentTarget) close(); }}>
+    <div className="kaspi-dialog-body">
+      <h2 id="kaspi-dialog-title">{t('pricing.kaspiTitle')}</h2>
+      <Image src="/billing/kaspi-qr.png" width={560} height={983} alt={t('pricing.kaspiQrAlt')} priority />
+      <p>{t('pricing.kaspiScan', { amount: formatKzt(amountKzt) })}</p>
+      <code>{reference}</code>
+      <p className="kaspi-dialog-note">{t('pricing.kaspiAfter')}</p>
+      <div className="kaspi-dialog-actions">
+        {url && <a className="cta" href={url} target="_blank" rel="noopener noreferrer"><span>{t('pricing.kaspiOpen')}</span></a>}
+        <button className="ghost-button" type="button" onClick={close} autoFocus>{t('pricing.kaspiClose')}</button>
+      </div>
+    </div>
+  </dialog>;
 }
 
 export function RenewalToggle({ cancelAtPeriodEnd }: { cancelAtPeriodEnd: boolean }) {

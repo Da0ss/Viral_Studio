@@ -130,6 +130,16 @@ dialog.project-modal{display:block;inset:0;margin:auto;width:min(calc(100% - 36p
 .kaspi-request { display: grid; gap: 8px; border: 1px solid var(--ink); padding: 16px; background: var(--paper); }
 .kaspi-request p { margin: 0; line-height: 1.45; font-size: 14px; }
 .kaspi-request code { font-size: 24px; font-weight: 700; letter-spacing: 1px; }
+.kaspi-request .ghost-button { min-height: 44px; }
+dialog.kaspi-dialog { width: min(calc(100% - 24px), 420px); max-height: calc(100dvh - 24px); }
+.kaspi-dialog-body { display: grid; gap: 12px; justify-items: center; padding: 24px; text-align: center; }
+.kaspi-dialog-body h2 { margin: 0; font-size: 24px; letter-spacing: -.5px; }
+.kaspi-dialog-body img { width: auto; height: auto; max-width: 100%; max-height: min(42dvh, 420px); }
+.kaspi-dialog-body p { margin: 0; line-height: 1.45; font-size: 14px; }
+.kaspi-dialog-body code { font-size: 28px; font-weight: 700; letter-spacing: 1px; border: 1px dashed var(--ink); padding: 4px 12px; user-select: all; }
+.kaspi-dialog-note { color: var(--muted); }
+.kaspi-dialog-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; width: 100%; }
+.kaspi-dialog-actions .cta, .kaspi-dialog-actions .ghost-button { width: 100%; min-width: 0; min-height: 48px; margin: 0; text-decoration: none; justify-content: center; }
 .plan-current { display: grid; gap: 10px; max-width: 640px; }
 .plan-current > small { color: var(--muted); font-size: 12px; letter-spacing: .08em; font-weight: 700; }
 .plan-current h2 { margin: 0; font-size: 40px; letter-spacing: -1.5px; }
