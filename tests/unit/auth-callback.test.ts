@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 
 const { createClient, exchange } = vi.hoisted(() => ({ createClient: vi.fn(), exchange: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient }));
+import { verifyRecoveryMarker } from '@/lib/auth/recovery';
 import { GET } from '@/app/auth/callback/route';
 
 beforeEach(() => {
@@ -10,7 +11,8 @@ beforeEach(() => {
   vi.stubEnv('NODE_ENV', 'production');
   vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://app.test');
   createClient.mockResolvedValue({ auth: { exchangeCodeForSession: exchange } });
-  exchange.mockResolvedValue({ error: null });
+  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
+  exchange.mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -47,4 +49,21 @@ test('callback fails closed when the production public origin is missing', async
   const result = await GET(new NextRequest('http://attacker.test/auth/callback?code=temporary'));
   expect(result.status).toBe(503);
   expect(result.headers.get('location')).toBeNull();
+});
+
+test('recovery callback sets the short-lived httpOnly recovery marker', async () => {
+  const result = await GET(new NextRequest('https://app.test/auth/callback?code=temporary&next=%2Freset-password'));
+  const cookie = result.cookies.get('pw_recovery');
+  expect(cookie?.value).toMatch(/^user-1\.\d+\.[0-9a-f]{64}$/);
+  expect(verifyRecoveryMarker(cookie?.value, 'user-1')).toBe(true);
+  expect(verifyRecoveryMarker(cookie?.value, 'user-2')).toBe(false);
+  expect(result.headers.get('set-cookie')).toMatch(/HttpOnly/i);
+});
+
+test('ordinary callbacks and failed exchanges do not set the recovery marker', async () => {
+  const ordinary = await GET(new NextRequest('https://app.test/auth/callback?code=temporary&next=%2Fprojects'));
+  expect(ordinary.cookies.get('pw_recovery')).toBeUndefined();
+  exchange.mockResolvedValue({ error: { message: 'bad' } });
+  const failed = await GET(new NextRequest('https://app.test/auth/callback?code=temporary&next=%2Freset-password'));
+  expect(failed.cookies.get('pw_recovery')).toBeUndefined();
 });

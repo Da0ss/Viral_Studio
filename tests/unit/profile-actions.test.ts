@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({ client: vi.fn(), revalidate: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.client }));
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidate }));
 const input: ProfileValues = { name: 'Анна', email: 'anna@example.invalid', role: 'Дизайнер', language: 'ru', timezone: 'Asia/Qyzylorda', avatar_path: 'avatars/stale/path.png', notification_email: true, notification_browser: true, notification_marketing: false };
-function setup({ user = true, updated = true } = {}) {
+function setup({ user = true, updated = true, getUserThrows = false } = {}) {
   const query = { eq: vi.fn(), is: vi.fn(), select: vi.fn(), maybeSingle: vi.fn() };
   query.eq.mockReturnValue(query); query.is.mockReturnValue(query); query.select.mockReturnValue(query);
   query.maybeSingle.mockResolvedValue({ data: updated ? { id: 'user' } : null, error: null });
@@ -13,7 +13,10 @@ function setup({ user = true, updated = true } = {}) {
   const read = { eq: vi.fn(), maybeSingle: vi.fn().mockResolvedValue({ data: { avatar_path: null }, error: null }) };
   read.eq.mockReturnValue(read);
   const storage = { upload: vi.fn().mockResolvedValue({ error: null }), remove: vi.fn().mockResolvedValue({ error: null }), createSignedUrl: vi.fn().mockResolvedValue({ data: { signedUrl: 'https://example.invalid/avatar' }, error: null }) };
-  mocks.client.mockResolvedValue({ auth: { getUser: vi.fn().mockResolvedValue({ data: { user: user ? { id: 'user', email: input.email } : null }, error: null }), updateUser: vi.fn().mockResolvedValue({ error: null }) }, from: vi.fn(() => ({ update, select: vi.fn(() => read) })), storage: { from: vi.fn(() => storage) } });
+  const getUser = getUserThrows
+    ? vi.fn().mockRejectedValue(new Error('private detail'))
+    : vi.fn().mockResolvedValue({ data: { user: user ? { id: 'user', email: input.email } : null }, error: null });
+  mocks.client.mockResolvedValue({ auth: { getUser, updateUser: vi.fn().mockResolvedValue({ error: null }) }, from: vi.fn(() => ({ update, select: vi.fn(() => read) })), storage: { from: vi.fn(() => storage) } });
   return { query, update, storage, read };
 }
 beforeEach(() => vi.resetAllMocks());
@@ -46,6 +49,24 @@ describe('profile action persistence boundaries', () => {
   it('rejects a missing profile instead of claiming success', async () => {
     setup({ updated: false });
     expect(await updateProfile(input)).toHaveProperty('status', 'error');
+    expect(mocks.revalidate).not.toHaveBeenCalled();
+  });
+  it('returns an error instead of throwing when the auth lookup fails in updateProfile', async () => {
+    const client = setup({ getUserThrows: true });
+    const result = await updateProfile(input);
+    expect(result).toEqual({ status: 'error', message: 'msg.profile.saveFailed' });
+    expect(JSON.stringify(result)).not.toContain('private detail');
+    expect(client.update).not.toHaveBeenCalled();
+    expect(mocks.revalidate).not.toHaveBeenCalled();
+  });
+  it('returns an error instead of throwing when the auth lookup fails in uploadAvatar', async () => {
+    const client = setup({ getUserThrows: true });
+    const form = new FormData();
+    form.set('avatar', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'avatar.png', { type: 'image/png' }));
+    const result = await uploadAvatar(form);
+    expect(result).toEqual({ status: 'error', message: 'msg.profile.saveFailed' });
+    expect(JSON.stringify(result)).not.toContain('private detail');
+    expect(client.storage.upload).not.toHaveBeenCalled();
     expect(mocks.revalidate).not.toHaveBeenCalled();
   });
   it('does not mutate profiles for guests', async () => {

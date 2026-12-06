@@ -125,8 +125,15 @@ it('cancels with PUT and maps failures to temporary', async () => {
   await expect(cancelFalVideo('ltx', '/fal-ai/ltx-video/requests/req_123')).resolves.toBeUndefined();
   expect(fetchMock.mock.calls[0][0]).toBe('https://queue.fal.run/fal-ai/ltx-video/requests/req_123/cancel');
   expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'PUT', redirect: 'error' });
-  fetchMock.mockResolvedValueOnce(json({}, 400));
+  fetchMock.mockResolvedValueOnce(json({}, 500));
   expect(await codeOf(cancelFalVideo('ltx', '/fal-ai/ltx-video/requests/req_123'))).toBe('temporary');
+  fetchMock.mockResolvedValueOnce(json({ status: 'NOT_FOUND' }, 404));
+  expect(await codeOf(cancelFalVideo('ltx', '/fal-ai/ltx-video/requests/req_123'))).toBe('temporary');
+});
+
+it('maps 400 ALREADY_COMPLETED from cancel to already_completed', async () => {
+  fetchMock.mockResolvedValueOnce(json({ status: 'ALREADY_COMPLETED' }, 400));
+  expect(await codeOf(cancelFalVideo('ltx', '/fal-ai/ltx-video/requests/req_123'))).toBe('already_completed');
 });
 
 it('only allows https fal.media style download hosts', () => {

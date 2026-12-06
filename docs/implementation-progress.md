@@ -312,6 +312,28 @@ database authorization, authenticated browser flows or production readiness.
   Remote application of both new migrations was rejected by automatic approval
   review; the remote database is unchanged and onboarding is not runtime-verified.
 
+- Debug plan of 2026-12-06 (audit items B1-B10 and steps S1-S9; B11 was an audit
+  mistake and is closed). Fixed: cancel after provider completion now saves and
+  charges; cancel retry is capped at 15 minutes, then the job becomes uncertain
+  (migration `20261206100000_cancelling_job_completes_or_uncertain.sql`); Kaspi
+  admin requires a confirmed email; the UI price shows $0.05, equal to the
+  reserve; Stripe Checkout sends an Idempotency-Key, the webhook logs and skips a
+  second live subscription (the operator cancels it manually), and a read error
+  returns 500; setRenewal logs the RPC error code; password change requires the
+  current password in profile, and reset requires a signed recovery marker from
+  /auth/callback; the advance route returns the post-advance status; jobs lost to
+  a lease race are counted as skipped with HTTP 200, and an RPC error returns 503;
+  profile actions return an error state on network failure; project_members and
+  Kaspi recent-decision errors are surfaced. Removed: S1 mock data, S2 RouteIntro,
+  S3 legacy GenerationForm/submitGeneration and 4 i18n keys, S4 duplicate
+  getGenerationProjects, S5/S6 unused read APIs and the static prototype, S7
+  unused exports, S9 inline styles on `/create` moved to CSS classes. S8 was
+  resolved by PR #12 (kling/seedance enabled). Waiting for the owner: B6 hosted setting
+  `secure_password_change` (plus reauthenticate nonce), and applying the new
+  migration to hosted Supabase before deploying the worker change. Verified
+  locally: `pnpm lint`, `pnpm test` (66 files, 593 tests), `pnpm test:db`
+  (36 migrations, 26 SQL acceptance files).
+
 ## Required next stages
 
 1. Reproducible disposable database, cross-organization RLS acceptance and clean

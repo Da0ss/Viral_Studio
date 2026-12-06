@@ -38,9 +38,10 @@ export async function getBillingStatus(): Promise<BillingStatus | null> {
   }
 }
 
-/** Operators who confirm Kaspi payments: comma-separated BILLING_ADMIN_EMAILS. */
-export function isBillingAdmin(email: string | null | undefined) {
-  if (!email) return false;
+/** Operators who confirm Kaspi payments: comma-separated BILLING_ADMIN_EMAILS. The email must also be confirmed. */
+export function isBillingAdmin(user: { email?: string | null; email_confirmed_at?: string | null } | null | undefined) {
+  const email = user?.email;
+  if (!email || !user.email_confirmed_at) return false;
   const admins = (process.env.BILLING_ADMIN_EMAILS ?? '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
   return admins.includes(email.trim().toLowerCase());
 }

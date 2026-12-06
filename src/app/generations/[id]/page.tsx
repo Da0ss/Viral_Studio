@@ -53,7 +53,7 @@ export default async function GenerationPage({ params }: { params: Promise<{ id:
     <section className="notification-card"><h2>{translate(locale, 'generation.prompt')}</h2><p>{prompt}</p></section>
     <GenerationStatus jobId={job.id} status={job.status} dispatchState={job.dispatch_state} canCancel={canCancel} />
     {assetId && <section className="notification-card"><h2>{translate(locale, 'generation.result')}</h2>{job.status === 'completed' && (videoUrl
-      ? <video src={videoUrl} controls playsInline preload="metadata" aria-label={translate(locale, 'generation.videoLabel')} style={{ width: '100%', maxWidth: 760, aspectRatio: '16 / 9', background: '#000' }} />
+      ? <video src={videoUrl} controls playsInline preload="metadata" aria-label={translate(locale, 'generation.videoLabel')} className="generation-detail-video" />
       : <p role="status">{translate(locale, 'generation.videoUnavailable')}</p>)}
       <MediaDownload id={assetId} canDelete={canCancel} /></section>}
   </main>;

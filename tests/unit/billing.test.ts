@@ -8,7 +8,7 @@ vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.admin }));
 import { approxGenerations, billingPlans, isPaidPlan } from '@/lib/billing-plans';
 import { isBillingAdmin, getKaspiPayUrl } from '@/lib/billing';
 import { safeError } from '@/lib/generation-errors';
-import { subscriptionToApplyArgs, verifyStripeSignature, type StripeSubscription } from '@/lib/stripe';
+import { createCheckoutSession, subscriptionToApplyArgs, verifyStripeSignature, type StripeSubscription } from '@/lib/stripe';
 import { POST } from '@/app/api/billing/stripe-webhook/route';
 
 const secret = 'whsec_test_secret';
@@ -47,9 +47,18 @@ describe('billing helpers', () => {
   afterEach(() => vi.unstubAllEnvs());
   it('recognises operators case-insensitively', () => {
     vi.stubEnv('BILLING_ADMIN_EMAILS', ' Owner@Example.com , second@example.com');
-    expect(isBillingAdmin('owner@example.com')).toBe(true);
-    expect(isBillingAdmin('other@example.com')).toBe(false);
+    const confirmed = (email: string) => ({ email, email_confirmed_at: '2026-12-01T00:00:00Z' });
+    expect(isBillingAdmin(confirmed('owner@example.com'))).toBe(true);
+    expect(isBillingAdmin(confirmed('OWNER@example.com'))).toBe(true);
+    expect(isBillingAdmin(confirmed('other@example.com'))).toBe(false);
     expect(isBillingAdmin(null)).toBe(false);
+    expect(isBillingAdmin({ email: null, email_confirmed_at: '2026-12-01T00:00:00Z' })).toBe(false);
+  });
+  it('refuses an operator email that is not confirmed', () => {
+    vi.stubEnv('BILLING_ADMIN_EMAILS', 'owner@example.com');
+    expect(isBillingAdmin({ email: 'owner@example.com', email_confirmed_at: null })).toBe(false);
+    expect(isBillingAdmin({ email: 'owner@example.com', email_confirmed_at: undefined })).toBe(false);
+    expect(isBillingAdmin({ email: 'owner@example.com' })).toBe(false);
   });
   it('uses only https Kaspi links', () => {
     vi.stubEnv('KASPI_PAY_URL', 'https://pay.kaspi.kz/pay/abc');
@@ -91,6 +100,44 @@ describe('Stripe signature and mapping', () => {
   });
 });
 
+describe('Stripe checkout idempotency', () => {
+  const fetchMock = vi.fn();
+  const open = (at: string, extra: Partial<Parameters<typeof createCheckoutSession>[0]> = {}) => {
+    vi.setSystemTime(new Date(at));
+    return createCheckoutSession({ plan: 'pro', userId, email: 'a@b.test', origin: 'https://app.test', ...extra });
+  };
+  const keyOf = (call: number) => (fetchMock.mock.calls[call][1].headers as Record<string, string>)['Idempotency-Key'];
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_abc123');
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ url: 'https://checkout.stripe.com/c/pay/cs_1' }) });
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+  it('sends an Idempotency-Key header on the Checkout request', async () => {
+    await open('2026-12-06T10:05:00Z');
+    expect(keyOf(0)).toEqual(expect.stringContaining(userId));
+    expect(keyOf(0).length).toBeLessThanOrEqual(255);
+  });
+  it('uses the same key for the same user, plan and hour, and a new key otherwise', async () => {
+    await open('2026-12-06T10:05:00Z');
+    await open('2026-12-06T10:59:59Z');
+    await open('2026-12-06T11:00:00Z');
+    await open('2026-12-06T10:10:00Z', { plan: 'studio' });
+    await open('2026-12-06T10:10:00Z', { userId: '4f1c2b4e-5a6d-4e7f-8a9b-0c1d2e3f4a5b' });
+    expect(keyOf(0)).toBe(keyOf(1));
+    expect(new Set([0, 2, 3, 4].map(keyOf)).size).toBe(4);
+    expect(fetchMock.mock.calls[0][1].body).toBe(fetchMock.mock.calls[1][1].body);
+  });
+  it('does not send the key on GET requests', async () => {
+    const { retrieveSubscription } = await import('@/lib/stripe');
+    await retrieveSubscription('sub_1');
+    expect(fetchMock.mock.calls[0][1].headers).not.toHaveProperty('Idempotency-Key');
+  });
+});
+
 describe('Stripe webhook route', () => {
   const call = (body: string, signature: string | null = sign(body)) => POST(new Request('https://app.test/api/billing/stripe-webhook', {
     method: 'POST', headers: signature ? { 'stripe-signature': signature } : {}, body,
@@ -124,6 +171,67 @@ describe('Stripe webhook route', () => {
     expect((await call(JSON.stringify({ type: 'invoice.paid', data: { object: {} } }))).status).toBe(200);
     expect((await call(JSON.stringify({ type: 'customer.subscription.updated', data: { object: { ...subscription, metadata: {} } } }))).status).toBe(200);
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  describe('second subscription for the same user', () => {
+    const now = Date.now() / 1000;
+    const second = { ...subscription, id: 'sub_456' };
+    const existing = (over: Record<string, unknown> = {}) => ({
+      plan: 'pro', provider: 'stripe', status: 'active', provider_customer_id: 'cus_123',
+      provider_subscription_id: 'sub_123', current_period_end: new Date((now + 86_400 * 10) * 1000).toISOString(), cancel_at_period_end: false, ...over,
+    });
+    const event = (object: StripeSubscription) => JSON.stringify({ type: 'customer.subscription.created', created: 1_765_000_000, data: { object } });
+    const rpcFor = (row: unknown) => mocks.rpc.mockImplementation(async (name: string) =>
+      name === 'billing_get_subscription' ? { data: row ? [row] : [], error: null } : { data: true, error: null });
+    const applied = () => mocks.rpc.mock.calls.filter(c => c[0] === 'billing_apply_stripe_subscription');
+
+    it('logs the conflict and does not apply a different active subscription', async () => {
+      rpcFor(existing());
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      expect((await call(event(second))).status).toBe(200);
+      expect(applied()).toHaveLength(0);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('duplicate'), {
+        user_id: userId, existing_provider: 'stripe', existing_subscription_id: 'sub_123', incoming_subscription_id: 'sub_456',
+      });
+    });
+    it('still applies events for the existing subscription (renewal, cancellation)', async () => {
+      rpcFor(existing());
+      expect((await call(event({ ...subscription, cancel_at_period_end: true }))).status).toBe(200);
+      expect(applied()).toHaveLength(1);
+    });
+    it('applies the new subscription once the existing one has ended', async () => {
+      rpcFor(existing({ status: 'canceled' }));
+      await call(event(second));
+      rpcFor(existing({ current_period_end: new Date((now - 3600) * 1000).toISOString() }));
+      await call(event(second));
+      rpcFor(null);
+      await call(event(second));
+      expect(applied()).toHaveLength(3);
+    });
+    it('fails closed (500, nothing applied) when the current subscription cannot be read', async () => {
+      mocks.rpc.mockImplementation(async (name: string) =>
+        name === 'billing_get_subscription' ? { data: null, error: { code: 'XX000' } } : { data: true, error: null });
+      expect((await call(event(second))).status).toBe(500);
+      expect(applied()).toHaveLength(0);
+    });
+    it('applies a new active subscription over a past_due one (past_due grants no plan)', async () => {
+      rpcFor(existing({ status: 'past_due' }));
+      expect((await call(event(second))).status).toBe(200);
+      expect(applied()).toHaveLength(1);
+    });
+    it('does not overwrite a live Kaspi subscription', async () => {
+      rpcFor(existing({ provider: 'kaspi', provider_customer_id: null, provider_subscription_id: 'kaspi-ABC123' }));
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      expect((await call(event(second))).status).toBe(200);
+      expect(applied()).toHaveLength(0);
+      expect(warn).toHaveBeenCalledWith(expect.any(String), {
+        user_id: userId, existing_provider: 'kaspi', existing_subscription_id: 'kaspi-ABC123', incoming_subscription_id: 'sub_456',
+      });
+    });
+    it('applies non-active events of another subscription (nothing to overwrite)', async () => {
+      rpcFor(existing());
+      await call(event({ ...second, status: 'incomplete_expired' }));
+      expect(applied()).toHaveLength(1);
+    });
   });
   it('asks Stripe to retry when the database write fails', async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202', message: 'missing' } });

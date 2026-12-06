@@ -6,14 +6,12 @@ import { createDeadlineFetch } from '@/lib/deadline-fetch';
 // callers cannot select a different model, provider, resolution, or duration.
 export const VIDEO_MODEL = 'Lightricks/LTX-Video-0.9.7-distilled';
 export const VIDEO_PROVIDER = 'fal-ai';
-export const VIDEO_COST_MICRO_USD = 50_000; // conservative reservation: $0.05
-export const VIDEO_DAILY_BUDGET_MICRO_USD = 1_000_000;
 const modelPath = '/fal-ai/ltx-video-13b-distilled';
 const router = 'https://router.huggingface.co/fal-ai';
 const maxBytes = 50 * 1024 * 1024;
 
 export class VideoProviderError extends Error {
-  constructor(public readonly code: 'unconfigured' | 'rejected' | 'uncertain' | 'invalid_result' | 'temporary') {
+  constructor(public readonly code: 'unconfigured' | 'rejected' | 'uncertain' | 'invalid_result' | 'temporary' | 'already_completed') {
     super(`Video provider: ${code}`);
   }
 }
@@ -126,5 +124,7 @@ export async function cancelVideo(path: string, deadlineAt?: number): Promise<vo
   const response = await createDeadlineFetch(20_000, globalThis.fetch, deadlineAt)(queueUrl(path, '/cancel'), {
     method: 'PUT', headers: headers(), redirect: 'error',
   });
+  // 400 ALREADY_COMPLETED: the provider finished before the cancel arrived.
+  if (response.status === 400) throw new VideoProviderError('already_completed');
   if (!response.ok) throw new VideoProviderError('temporary');
 }

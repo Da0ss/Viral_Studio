@@ -43,7 +43,7 @@ describe('operator decisions', () => {
     vi.clearAllMocks();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     process.env.BILLING_ADMIN_EMAILS = 'admin@example.test';
-    mocks.getUser.mockResolvedValue({ data: { user: { id: 'u1', email: 'admin@example.test' } }, error: null });
+    mocks.getUser.mockResolvedValue({ data: { user: { id: 'u1', email: 'admin@example.test', email_confirmed_at: '2026-12-01T00:00:00Z' } }, error: null });
     mocks.rpc.mockResolvedValue({ data: [], error: null });
   });
 
@@ -51,6 +51,14 @@ describe('operator decisions', () => {
     expect(await redirectedTo(approveKaspiRequest(form()))).toBe('/admin/billing?notice=approved&ref=VS-1A2B3C');
     expect(mocks.rpc).toHaveBeenCalledWith('billing_approve_manual_request', { target_request: requestId, operator: 'admin@example.test' });
     expect(mocks.revalidatePath).toHaveBeenCalledWith('/admin/billing');
+  });
+
+  it('refuses an operator whose email is not confirmed', async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: { id: 'u1', email: 'admin@example.test', email_confirmed_at: null } }, error: null });
+    expect(await redirectedTo(approveKaspiRequest(form()))).toBe('/admin/billing');
+    expect(await redirectedTo(rejectKaspiRequest(form()))).toBe('/admin/billing');
+    expect(await redirectedTo(undoKaspiDecision(form()))).toBe('/admin/billing');
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it('rejects and undoes with their own notices', async () => {
@@ -71,7 +79,7 @@ describe('operator decisions', () => {
   it('does nothing for a non-admin or a malformed form', async () => {
     mocks.getUser.mockResolvedValue({ data: { user: { id: 'u2', email: 'someone@example.test' } }, error: null });
     expect(await redirectedTo(approveKaspiRequest(form()))).toBe('/admin/billing');
-    mocks.getUser.mockResolvedValue({ data: { user: { id: 'u1', email: 'admin@example.test' } }, error: null });
+    mocks.getUser.mockResolvedValue({ data: { user: { id: 'u1', email: 'admin@example.test', email_confirmed_at: '2026-12-01T00:00:00Z' } }, error: null });
     expect(await redirectedTo(undoKaspiDecision(form('VS-bad')))).toBe('/admin/billing');
     expect(await redirectedTo(undoKaspiDecision(form('VS-1A2B3C', 'not-a-uuid')))).toBe('/admin/billing');
     expect(mocks.rpc).not.toHaveBeenCalled();

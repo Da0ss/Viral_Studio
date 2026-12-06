@@ -10,8 +10,6 @@ export const billingPlans = [
 export type BillingPlanId = (typeof billingPlans)[number]['id'];
 export type PaidPlanId = Exclude<BillingPlanId, 'free'>;
 
-export const paidPlanIds = ['pro', 'studio'] as const satisfies readonly PaidPlanId[];
-
 export function isPaidPlan(value: unknown): value is PaidPlanId {
   return value === 'pro' || value === 'studio';
 }

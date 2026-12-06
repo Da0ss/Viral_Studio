@@ -142,5 +142,7 @@ export async function cancelFalVideo(modelKey: string, requestPath: string, dead
       method: 'PUT', headers: { Authorization: auth }, redirect: 'error',
     });
   } catch { throw new VideoProviderError('temporary'); }
+  // 400 ALREADY_COMPLETED: the request finished before the cancel arrived, so the video exists.
+  if (response.status === 400) throw new VideoProviderError('already_completed');
   if (!response.ok) throw new VideoProviderError('temporary');
 }

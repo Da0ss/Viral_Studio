@@ -21,6 +21,7 @@ vi.mock('@/lib/huggingface-video', () => ({
 }));
 
 import { advanceGenerationJob, runGenerationWorkerBatch } from '@/lib/generation-worker';
+import { drainScheduledWorkers } from '@/lib/scheduled-worker';
 import { VideoProviderError as MockedProviderError } from '@/lib/huggingface-video';
 
 const generated = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 109, 112, 52, 50, 0, 0, 0, 0]);
@@ -80,7 +81,7 @@ it('does not count an unconfirmed uncertain transition as advanced work', async 
     if (name === 'mark_generation_uncertain') return { data: null, error: new Error('database unavailable') };
     return { data: true, error: null };
   });
-  await expect(runGenerationWorkerBatch(1)).resolves.toEqual({ claimed: 1, advanced: 0 });
+  await expect(runGenerationWorkerBatch(1)).resolves.toEqual({ claimed: 1, advanced: 0, skipped: 0 });
   expect(mocks.submit).toHaveBeenCalledOnce();
 });
 
@@ -192,6 +193,71 @@ it('cancels submitted Fal jobs through the Fal adapter', async () => {
   expect(mocks.rpc).toHaveBeenCalledWith('finish_generation_cancel', expect.any(Object));
 });
 
+const cancellingFal = () => falJob({ dispatch_state: 'cancelling', cancel_requested: true, provider_request_path: '/fal-ai/ltx-video/requests/req_1' });
+const cancelRequestedAgo = (minutes: number) =>
+  mocks.savedJob.mockResolvedValue({ data: { cancel_requested_at: new Date(Date.now() - minutes * 60_000).toISOString() } });
+
+it('B1 repro: a cancel that keeps failing never ends in a terminal state', async () => {
+  withClaim(cancellingFal());
+  mocks.falCancel.mockRejectedValue(new MockedProviderError('x', 'temporary'));
+  cancelRequestedAgo(120);
+  await runGenerationWorkerBatch(1);
+  expect(mocks.rpc).toHaveBeenCalledWith('mark_generation_uncertain', expect.objectContaining({ error_code: 'cancel_retry_exhausted' }));
+  expect(mocks.rpc).not.toHaveBeenCalledWith('retry_generation_poll', expect.anything());
+});
+
+it('keeps retrying a failed cancel while inside the retry window', async () => {
+  withClaim(cancellingFal());
+  mocks.falCancel.mockRejectedValue(new MockedProviderError('x', 'temporary'));
+  cancelRequestedAgo(1);
+  await runGenerationWorkerBatch(1);
+  expect(mocks.rpc).toHaveBeenCalledWith('retry_generation_poll', expect.objectContaining({ error_code: 'cancel_retry' }));
+  expect(mocks.rpc).not.toHaveBeenCalledWith('mark_generation_uncertain', expect.anything());
+});
+
+it('retries on a plain network error from cancel', async () => {
+  withClaim(cancellingFal());
+  mocks.falCancel.mockRejectedValue(new Error('network'));
+  await runGenerationWorkerBatch(1);
+  expect(mocks.rpc).toHaveBeenCalledWith('retry_generation_poll', expect.objectContaining({ error_code: 'cancel_retry' }));
+});
+
+it('saves the video and charges when cancel reports the request already completed', async () => {
+  mocks.rpc.mockImplementation(async (name: string) => {
+    if (name === 'claim_generation_jobs') return { data: [cancellingFal()], error: null };
+    if (name === 'prepare_generation_output') return { data: 'projects/p/j/generation.mp4', error: null };
+    if (name === 'finish_generation_success') return { data: 'asset-1', error: null };
+    return { data: true, error: null };
+  });
+  mocks.falCancel.mockRejectedValue(new MockedProviderError('x', 'already_completed'));
+  mocks.falPoll.mockResolvedValue({ status: 'completed', url: 'https://v3.fal.media/x.mp4' });
+  await runGenerationWorkerBatch(1);
+  expect(mocks.falPoll).toHaveBeenCalledOnce();
+  expect(mocks.download).toHaveBeenCalledWith('https://v3.fal.media/x.mp4', undefined);
+  expect(mocks.upload).toHaveBeenCalledOnce();
+  expect(mocks.rpc).toHaveBeenCalledWith('finish_generation_success', expect.objectContaining({ output_size_bytes: generated.byteLength }));
+  expect(mocks.rpc).not.toHaveBeenCalledWith('finish_generation_cancel', expect.anything());
+  expect(mocks.rpc).not.toHaveBeenCalledWith('retry_generation_poll', expect.anything());
+});
+
+it('keeps waiting when cancel says completed but the result is not readable yet', async () => {
+  withClaim(cancellingFal());
+  mocks.falCancel.mockRejectedValue(new MockedProviderError('x', 'already_completed'));
+  mocks.falPoll.mockResolvedValue({ status: 'pending' });
+  await runGenerationWorkerBatch(1);
+  expect(mocks.rpc).toHaveBeenCalledWith('retry_generation_poll', expect.objectContaining({ error_code: 'cancel_retry' }));
+  expect(mocks.rpc).not.toHaveBeenCalledWith('finish_generation_cancel', expect.anything());
+});
+
+it('marks the job uncertain when a completed-but-pending cancel outlives the retry window', async () => {
+  withClaim(cancellingFal());
+  mocks.falCancel.mockRejectedValue(new MockedProviderError('x', 'already_completed'));
+  mocks.falPoll.mockResolvedValue({ status: 'pending' });
+  cancelRequestedAgo(120);
+  await runGenerationWorkerBatch(1);
+  expect(mocks.rpc).toHaveBeenCalledWith('mark_generation_uncertain', expect.objectContaining({ error_code: 'cancel_retry_exhausted' }));
+});
+
 const legacyRow = (overrides: Record<string, unknown> = {}) => {
   const { provider: _provider, model: _model, ...row } = claimed(overrides);
   return row;
@@ -227,7 +293,7 @@ it('counts a job finalized as model_disabled by the dispatch gate as handled, wi
     return { data: true, error: null };
   });
   mocks.savedJob.mockResolvedValue({ data: { status: 'failed', dispatch_state: 'finalized', last_error_code: 'model_disabled' } });
-  await expect(runGenerationWorkerBatch(1)).resolves.toEqual({ claimed: 1, advanced: 1 });
+  await expect(runGenerationWorkerBatch(1)).resolves.toEqual({ claimed: 1, advanced: 1, skipped: 0 });
   expect(mocks.submit).not.toHaveBeenCalled();
 });
 
@@ -238,12 +304,12 @@ it('does not count a denied dispatch as handled when the job is still queued', a
     return { data: true, error: null };
   });
   mocks.savedJob.mockResolvedValue({ data: { status: 'running', dispatch_state: 'submitting', last_error_code: null } });
-  await expect(runGenerationWorkerBatch(1)).resolves.toEqual({ claimed: 1, advanced: 0 });
+  await expect(runGenerationWorkerBatch(1)).resolves.toEqual({ claimed: 1, advanced: 0, skipped: 1 });
 });
 
 it('does not expose admin work to callers while the feature flag is off', async () => {
   vi.stubEnv('GENERATION_ENABLED', 'false');
-  await expect(runGenerationWorkerBatch(1)).resolves.toEqual({ claimed: 0, advanced: 0 });
+  await expect(runGenerationWorkerBatch(1)).resolves.toEqual({ claimed: 0, advanced: 0, skipped: 0 });
   await expect(advanceGenerationJob('job', 'user')).resolves.toBe(false);
   expect(mocks.admin).not.toHaveBeenCalled();
 });
@@ -283,7 +349,7 @@ it('rejects invalid batch sizes and claim errors', async () => {
 
 it('treats a null claim result as no work', async () => {
   mocks.rpc.mockResolvedValue({ data: null, error: null });
-  await expect(runGenerationWorkerBatch(1)).resolves.toEqual({ claimed: 0, advanced: 0 });
+  await expect(runGenerationWorkerBatch(1)).resolves.toEqual({ claimed: 0, advanced: 0, skipped: 0 });
   await expect(advanceGenerationJob('job', 'user')).resolves.toBe(false);
 });
 
@@ -298,7 +364,7 @@ it('advanceGenerationJob claims for the viewer and reports whether work advanced
 
 it('does not submit when the dispatch gate errors, and does not count it', async () => {
   rpcWith(claimed(), { authorize_generation_dispatch: { data: null, error: new Error('db') } });
-  await expect(runGenerationWorkerBatch(1)).resolves.toEqual({ claimed: 1, advanced: 0 });
+  await expect(runGenerationWorkerBatch(1)).resolves.toEqual({ claimed: 1, advanced: 0, skipped: 0 });
   expect(mocks.submit).not.toHaveBeenCalled();
 });
 
@@ -400,10 +466,10 @@ it('retries a non-provider poll exception as temporary and fails permanent poll 
 
 it('does not download when the lease cannot be extended after completion', async () => {
   completedPipeline({ extend_generation_lease: { data: false } });
-  await expect(runGenerationWorkerBatch(1)).resolves.toEqual({ claimed: 1, advanced: 0 });
+  await expect(runGenerationWorkerBatch(1)).resolves.toEqual({ claimed: 1, advanced: 0, skipped: 1 });
   expect(mocks.download).not.toHaveBeenCalled();
   completedPipeline({ extend_generation_lease: { data: null, error: new Error('db') } });
-  await expect(runGenerationWorkerBatch(1)).resolves.toEqual({ claimed: 1, advanced: 0 });
+  await expect(runGenerationWorkerBatch(1)).resolves.toEqual({ claimed: 1, advanced: 0, skipped: 0 });
 });
 
 it('retries a temporary download failure and fails a permanent one', async () => {
@@ -471,4 +537,36 @@ it('treats an already-completed row as done when the finalize response was lost'
   mocks.savedJob.mockResolvedValue({ data: { status: 'completed' } });
   await expect(runGenerationWorkerBatch(1)).resolves.toMatchObject({ advanced: 1 });
   expect(mocks.rpc).not.toHaveBeenCalledWith('retry_generation_poll', expect.objectContaining({ error_code: 'database_finalize_retry' }));
+});
+
+it('B8: lease lost to a concurrent worker (RPC returns false, no error) is not a cron failure', async () => {
+  mocks.rpc.mockImplementation(async (name: string) => {
+    if (name === 'claim_generation_jobs') return { data: [claimed({ dispatch_state: 'submitted', provider_request_path: '/fal-ai/ltx-video-13b-distilled/requests/job123' })], error: null };
+    if (name === 'extend_generation_lease') return { data: false, error: null }; // lease expired / re-claimed by another worker
+    return { data: true, error: null };
+  });
+  mocks.poll.mockResolvedValue({ status: 'completed', url: 'https://example.test/v.mp4' });
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const result = await drainScheduledWorkers({
+    deadlineAt: Date.now() + 100_000, maxItemsPerQueue: 1,
+    queues: [{ name: 'generation', reserveMs: 1, runOne: deadlineAt => runGenerationWorkerBatch(1, deadlineAt) }],
+  });
+  expect(result).toMatchObject({ failed: 0, skipped: 1 });
+  expect(warn).toHaveBeenCalledWith('[generation] skipped', { jobId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', rpc: 'extend_generation_lease' });
+});
+
+it('B8: an RPC error (not a lost lease) is still a cron failure', async () => {
+  mocks.rpc.mockImplementation(async (name: string) => {
+    if (name === 'claim_generation_jobs') return { data: [claimed({ dispatch_state: 'submitted', provider_request_path: '/fal-ai/ltx-video-13b-distilled/requests/job123' })], error: null };
+    if (name === 'extend_generation_lease') return { data: null, error: new Error('database unavailable') };
+    return { data: true, error: null };
+  });
+  mocks.poll.mockResolvedValue({ status: 'completed', url: 'https://example.test/v.mp4' });
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const result = await drainScheduledWorkers({
+    deadlineAt: Date.now() + 100_000, maxItemsPerQueue: 1,
+    queues: [{ name: 'generation', reserveMs: 1, runOne: deadlineAt => runGenerationWorkerBatch(1, deadlineAt) }],
+  });
+  expect(result).toMatchObject({ failed: 1, skipped: 0 });
+  expect(warn).not.toHaveBeenCalled();
 });
