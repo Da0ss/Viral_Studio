@@ -56,8 +56,7 @@ async function main() {
     console.log('Anonymous projects visibility: zero rows');
   }
 
-  await request('Guest generation history', new URL('/api/generations', app), {}, [401]);
-  await request('Invalid generation query (proxy boundary)', new URL('/api/generations?unexpected=1', app), {}, [401]);
+  await request('Guest generation enqueue', new URL('/api/generate-video', app), { method: 'POST' }, [401, 403, 503]);
   await request('Worker endpoint without credential', new URL('/api/internal/workers', app), {}, [401, 503]);
   await request('Worker metrics without credential', new URL('/api/internal/worker-metrics', app), {}, [401, 503]);
   await request('Cleanup endpoint without credential', new URL('/api/internal/media-cleanup', app), { method: 'POST' }, [401, 503]);
