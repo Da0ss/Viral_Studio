@@ -327,12 +327,12 @@ database authorization, authenticated browser flows or production readiness.
   Kaspi recent-decision errors are surfaced. Removed: S1 mock data, S2 RouteIntro,
   S3 legacy GenerationForm/submitGeneration and 4 i18n keys, S4 duplicate
   getGenerationProjects, S5/S6 unused read APIs and the static prototype, S7
-  unused exports, S9 inline styles on `/create` moved to CSS classes. Waiting for
-  the owner: S8 (kling/seedance prices), B6 hosted setting
+  unused exports, S9 inline styles on `/create` moved to CSS classes. S8 was
+  resolved by PR #12 (kling/seedance enabled). Waiting for the owner: B6 hosted setting
   `secure_password_change` (plus reauthenticate nonce), and applying the new
   migration to hosted Supabase before deploying the worker change. Verified
-  locally: `pnpm lint`, `pnpm test` (66 files, 592 tests), `pnpm test:db`
-  (35 migrations, 26 SQL acceptance files).
+  locally: `pnpm lint`, `pnpm test` (66 files, 593 tests), `pnpm test:db`
+  (36 migrations, 26 SQL acceptance files).
 
 ## Required next stages
 
