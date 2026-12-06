@@ -85,4 +85,27 @@ describe('profile action persistence boundaries', () => {
     expect(client.storage.createSignedUrl).not.toHaveBeenCalled();
     expect(mocks.revalidate).not.toHaveBeenCalled();
   });
+  it('removes the uploaded object and returns an error when the DB write throws after upload', async () => {
+    const client = setup();
+    client.query.maybeSingle.mockRejectedValue(new Error('private detail'));
+    const form = new FormData();
+    form.set('avatar', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'avatar.png', { type: 'image/png' }));
+    const result = await uploadAvatar(form);
+    expect(result).toEqual({ status: 'error', message: 'msg.profile.saveFailed' });
+    expect(JSON.stringify(result)).not.toContain('private detail');
+    const uploadedPath = client.storage.upload.mock.calls[0][0];
+    expect(client.storage.remove).toHaveBeenCalledWith([uploadedPath]);
+    expect(client.storage.createSignedUrl).not.toHaveBeenCalled();
+    expect(mocks.revalidate).not.toHaveBeenCalled();
+  });
+  it('still returns an error when the cleanup remove also throws after a DB exception', async () => {
+    const client = setup();
+    client.query.maybeSingle.mockRejectedValue(new Error('private detail'));
+    client.storage.remove.mockRejectedValue(new Error('private detail'));
+    const form = new FormData();
+    form.set('avatar', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'avatar.png', { type: 'image/png' }));
+    const result = await uploadAvatar(form);
+    expect(result).toEqual({ status: 'error', message: 'msg.profile.saveFailed' });
+    expect(JSON.stringify(result)).not.toContain('private detail');
+  });
 });

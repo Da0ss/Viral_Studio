@@ -47,10 +47,16 @@ export async function uploadAvatar(formData: FormData): Promise<AvatarUploadResu
 
     let update = supabase.from('profiles').update({ avatar_path: path }).eq('id', user.id);
     update = profile.avatar_path === null ? update.is('avatar_path', null) : update.eq('avatar_path', profile.avatar_path);
-    const { data: updated, error: updateError } = await update.select('id').maybeSingle();
-    if (updateError || !updated) {
-      await supabase.storage.from('avatars').remove([path]);
-      return { status: 'error', message: 'msg.profile.avatarSaveFailed' };
+    try {
+      const { data: updated, error: updateError } = await update.select('id').maybeSingle();
+      if (updateError || !updated) {
+        await supabase.storage.from('avatars').remove([path]);
+        return { status: 'error', message: 'msg.profile.avatarSaveFailed' };
+      }
+    } catch {
+      // The DB threw after the object was stored: remove it so it is not orphaned.
+      try { await supabase.storage.from('avatars').remove([path]); } catch { /* keep the error status */ }
+      return { status: 'error', message: 'msg.profile.saveFailed' };
     }
   } catch {
     return { status: 'error', message: 'msg.profile.saveFailed' };
