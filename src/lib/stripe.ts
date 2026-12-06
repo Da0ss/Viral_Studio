@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { getPlan, isPaidPlan, type PaidPlanId } from '@/lib/billing-plans';
 
 // Minimal Stripe REST client (no SDK): Checkout Sessions, Subscriptions and webhook signatures.
@@ -11,18 +11,32 @@ export function isStripeConfigured() {
   return /^sk_(test|live)_[A-Za-z0-9]+$/.test(process.env.STRIPE_SECRET_KEY ?? '');
 }
 
-async function stripeRequest<T>(method: 'GET' | 'POST', path: string, params?: Record<string, string>): Promise<T> {
+async function stripeRequest<T>(method: 'GET' | 'POST', path: string, params?: Record<string, string>, idempotencyKey?: string): Promise<T> {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key || !isStripeConfigured()) throw new Error('Stripe is not configured');
   const response = await fetch(`${apiBase}${path}`, {
     method,
-    headers: { Authorization: `Bearer ${key}`, ...(params ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) },
+    headers: {
+      Authorization: `Bearer ${key}`,
+      ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+      ...(params ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+    },
     body: params ? new URLSearchParams(params).toString() : undefined,
     signal: AbortSignal.timeout(10_000),
     cache: 'no-store',
   });
   if (!response.ok) throw new Error(`Stripe ${method} ${path.split('/')[1]} failed with ${response.status}`);
   return response.json() as Promise<T>;
+}
+
+/**
+ * Stripe replays the first response for the same key and rejects the same key with different parameters,
+ * so the key covers user + plan + UTC hour and a hash of the exact body (email or origin changes get a new key).
+ */
+export function checkoutIdempotencyKey(userId: string, plan: string, params: Record<string, string>, now = new Date()) {
+  const hour = now.toISOString().slice(0, 13);
+  const digest = createHash('sha256').update(new URLSearchParams(params).toString()).digest('hex').slice(0, 16);
+  return `checkout:${userId}:${plan}:${hour}:${digest}`;
 }
 
 export async function createCheckoutSession(input: { plan: PaidPlanId; userId: string; email?: string | null; origin: string }) {
@@ -43,7 +57,7 @@ export async function createCheckoutSession(input: { plan: PaidPlanId; userId: s
     cancel_url: `${input.origin}/pricing?checkout=cancelled`,
   };
   if (input.email) params.customer_email = input.email;
-  const session = await stripeRequest<{ url?: string | null }>('POST', '/checkout/sessions', params);
+  const session = await stripeRequest<{ url?: string | null }>('POST', '/checkout/sessions', params, checkoutIdempotencyKey(input.userId, plan.id, params));
   if (!session.url?.startsWith('https://')) throw new Error('Stripe returned no checkout URL');
   return session.url;
 }
