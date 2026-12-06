@@ -3,8 +3,8 @@
 // `priced` mirrors the server-side catalog: only priced models can be enqueued. The authoritative
 // cost and enabled flag live in private.generation_models.
 export const videoModels = [
-  { id: 'ltx', name: 'LTX-Video (Lightricks)', badge: 'Fast', cost: '~$0.02', priced: true },
-  { id: 'minimax', name: 'MiniMax Video-01', badge: 'Realism', cost: '~$0.02', priced: true },
+  { id: 'ltx', name: 'LTX-Video (Lightricks)', badge: 'Fast', cost: '~$0.05', priced: true },
+  { id: 'minimax', name: 'MiniMax Video-01', badge: 'Realism', cost: '~$0.05', priced: true },
   { id: 'kling', name: 'Kling Video (Kuaishou)', badge: 'Pro', cost: '~$0.60', priced: false },
   { id: 'seedance', name: 'Seedance 2.0 (ByteDance)', badge: 'Studio + Audio', cost: '~$1.20', priced: false },
 ] as const;
