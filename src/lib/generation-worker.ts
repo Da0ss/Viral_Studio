@@ -22,6 +22,10 @@ type ClaimedJob = {
   model?: string | null;
 };
 
+// A cancel that keeps failing must not loop forever; past this window the job goes to `uncertain`
+// (reservation kept) for manual reconciliation. At the 10 s backoff this is roughly 90 retries.
+const cancelRetryWindowMs = 15 * 60_000;
+
 const codeOf = (error: unknown) => error instanceof VideoProviderError ? error.code : 'temporary';
 const enabled = () => process.env.GENERATION_ENABLED === 'true';
 
@@ -33,6 +37,21 @@ async function acknowledged(admin: ReturnType<typeof createAdminClient>, name: s
 async function isCompleted(admin: ReturnType<typeof createAdminClient>, id: string) {
   const { data } = await admin.from('generation_jobs').select('status').eq('id', id).maybeSingle();
   return data?.status === 'completed';
+}
+
+async function cancelRetryExhausted(admin: ReturnType<typeof createAdminClient>, id: string) {
+  const { data } = await admin.from('generation_jobs').select('cancel_requested_at').eq('id', id).maybeSingle();
+  const requestedAt = data?.cancel_requested_at ? Date.parse(String(data.cancel_requested_at)) : Number.NaN;
+  return Number.isFinite(requestedAt) && Date.now() - requestedAt > cancelRetryWindowMs;
+}
+
+async function retryCancel(admin: ReturnType<typeof createAdminClient>, id: string, leaseToken: string) {
+  if (await cancelRetryExhausted(admin, id)) {
+    return acknowledged(admin, 'mark_generation_uncertain', { target_job: id, token: leaseToken, error_code: 'cancel_retry_exhausted' });
+  }
+  return acknowledged(admin, 'retry_generation_poll', {
+    target_job: id, token: leaseToken, delay_seconds: backoffSeconds(2), error_code: 'cancel_retry',
+  });
 }
 
 async function advance(admin: ReturnType<typeof createAdminClient>, job: ClaimedJob, deadlineAt?: number): Promise<boolean> {
@@ -95,14 +114,14 @@ async function advance(admin: ReturnType<typeof createAdminClient>, job: Claimed
     // Already submitted to an unknown provider: keep the reservation, never guess.
     return acknowledged(admin, 'mark_generation_uncertain', { target_job: id, token: leaseToken, error_code: 'model_unsupported' });
   }
-  if (job.dispatch_state === 'cancelling' || job.cancel_requested) {
+  const cancelling = job.dispatch_state === 'cancelling' || job.cancel_requested;
+  if (cancelling) {
     try {
       await adapter.cancel(requestPath, deadlineAt);
       return acknowledged(admin, 'finish_generation_cancel', { target_job: id, token: leaseToken });
-    } catch {
-      return acknowledged(admin, 'retry_generation_poll', {
-        target_job: id, token: leaseToken, delay_seconds: backoffSeconds(2), error_code: 'cancel_retry',
-      });
+    } catch (error) {
+      // The provider already made the video: fall through to the normal poll/save/charge path.
+      if (codeOf(error) !== 'already_completed') return retryCancel(admin, id, leaseToken);
     }
   }
 
@@ -112,6 +131,7 @@ async function advance(admin: ReturnType<typeof createAdminClient>, job: Claimed
   } catch (error) {
     const code = codeOf(error);
     if (code === 'temporary' || code === 'unconfigured') {
+      if (cancelling) return retryCancel(admin, id, leaseToken);
       return acknowledged(admin, 'retry_generation_poll', {
         target_job: id, token: leaseToken, delay_seconds: backoffSeconds(2), error_code: code,
       });
@@ -120,6 +140,7 @@ async function advance(admin: ReturnType<typeof createAdminClient>, job: Claimed
     }
   }
   if (result.status === 'pending') {
+    if (cancelling) return retryCancel(admin, id, leaseToken);
     return acknowledged(admin, 'retry_generation_poll', {
       target_job: id, token: leaseToken, delay_seconds: backoffSeconds(1), error_code: null,
     });

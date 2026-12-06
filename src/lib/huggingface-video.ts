@@ -13,7 +13,7 @@ const router = 'https://router.huggingface.co/fal-ai';
 const maxBytes = 50 * 1024 * 1024;
 
 export class VideoProviderError extends Error {
-  constructor(public readonly code: 'unconfigured' | 'rejected' | 'uncertain' | 'invalid_result' | 'temporary') {
+  constructor(public readonly code: 'unconfigured' | 'rejected' | 'uncertain' | 'invalid_result' | 'temporary' | 'already_completed') {
     super(`Video provider: ${code}`);
   }
 }
@@ -126,5 +126,7 @@ export async function cancelVideo(path: string, deadlineAt?: number): Promise<vo
   const response = await createDeadlineFetch(20_000, globalThis.fetch, deadlineAt)(queueUrl(path, '/cancel'), {
     method: 'PUT', headers: headers(), redirect: 'error',
   });
+  // 400 ALREADY_COMPLETED: the provider finished before the cancel arrived.
+  if (response.status === 400) throw new VideoProviderError('already_completed');
   if (!response.ok) throw new VideoProviderError('temporary');
 }

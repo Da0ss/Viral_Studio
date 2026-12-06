@@ -192,6 +192,71 @@ it('cancels submitted Fal jobs through the Fal adapter', async () => {
   expect(mocks.rpc).toHaveBeenCalledWith('finish_generation_cancel', expect.any(Object));
 });
 
+const cancellingFal = () => falJob({ dispatch_state: 'cancelling', cancel_requested: true, provider_request_path: '/fal-ai/ltx-video/requests/req_1' });
+const cancelRequestedAgo = (minutes: number) =>
+  mocks.savedJob.mockResolvedValue({ data: { cancel_requested_at: new Date(Date.now() - minutes * 60_000).toISOString() } });
+
+it('B1 repro: a cancel that keeps failing never ends in a terminal state', async () => {
+  withClaim(cancellingFal());
+  mocks.falCancel.mockRejectedValue(new MockedProviderError('x', 'temporary'));
+  cancelRequestedAgo(120);
+  await runGenerationWorkerBatch(1);
+  expect(mocks.rpc).toHaveBeenCalledWith('mark_generation_uncertain', expect.objectContaining({ error_code: 'cancel_retry_exhausted' }));
+  expect(mocks.rpc).not.toHaveBeenCalledWith('retry_generation_poll', expect.anything());
+});
+
+it('keeps retrying a failed cancel while inside the retry window', async () => {
+  withClaim(cancellingFal());
+  mocks.falCancel.mockRejectedValue(new MockedProviderError('x', 'temporary'));
+  cancelRequestedAgo(1);
+  await runGenerationWorkerBatch(1);
+  expect(mocks.rpc).toHaveBeenCalledWith('retry_generation_poll', expect.objectContaining({ error_code: 'cancel_retry' }));
+  expect(mocks.rpc).not.toHaveBeenCalledWith('mark_generation_uncertain', expect.anything());
+});
+
+it('retries on a plain network error from cancel', async () => {
+  withClaim(cancellingFal());
+  mocks.falCancel.mockRejectedValue(new Error('network'));
+  await runGenerationWorkerBatch(1);
+  expect(mocks.rpc).toHaveBeenCalledWith('retry_generation_poll', expect.objectContaining({ error_code: 'cancel_retry' }));
+});
+
+it('saves the video and charges when cancel reports the request already completed', async () => {
+  mocks.rpc.mockImplementation(async (name: string) => {
+    if (name === 'claim_generation_jobs') return { data: [cancellingFal()], error: null };
+    if (name === 'prepare_generation_output') return { data: 'projects/p/j/generation.mp4', error: null };
+    if (name === 'finish_generation_success') return { data: 'asset-1', error: null };
+    return { data: true, error: null };
+  });
+  mocks.falCancel.mockRejectedValue(new MockedProviderError('x', 'already_completed'));
+  mocks.falPoll.mockResolvedValue({ status: 'completed', url: 'https://v3.fal.media/x.mp4' });
+  await runGenerationWorkerBatch(1);
+  expect(mocks.falPoll).toHaveBeenCalledOnce();
+  expect(mocks.download).toHaveBeenCalledWith('https://v3.fal.media/x.mp4', undefined);
+  expect(mocks.upload).toHaveBeenCalledOnce();
+  expect(mocks.rpc).toHaveBeenCalledWith('finish_generation_success', expect.objectContaining({ output_size_bytes: generated.byteLength }));
+  expect(mocks.rpc).not.toHaveBeenCalledWith('finish_generation_cancel', expect.anything());
+  expect(mocks.rpc).not.toHaveBeenCalledWith('retry_generation_poll', expect.anything());
+});
+
+it('keeps waiting when cancel says completed but the result is not readable yet', async () => {
+  withClaim(cancellingFal());
+  mocks.falCancel.mockRejectedValue(new MockedProviderError('x', 'already_completed'));
+  mocks.falPoll.mockResolvedValue({ status: 'pending' });
+  await runGenerationWorkerBatch(1);
+  expect(mocks.rpc).toHaveBeenCalledWith('retry_generation_poll', expect.objectContaining({ error_code: 'cancel_retry' }));
+  expect(mocks.rpc).not.toHaveBeenCalledWith('finish_generation_cancel', expect.anything());
+});
+
+it('marks the job uncertain when a completed-but-pending cancel outlives the retry window', async () => {
+  withClaim(cancellingFal());
+  mocks.falCancel.mockRejectedValue(new MockedProviderError('x', 'already_completed'));
+  mocks.falPoll.mockResolvedValue({ status: 'pending' });
+  cancelRequestedAgo(120);
+  await runGenerationWorkerBatch(1);
+  expect(mocks.rpc).toHaveBeenCalledWith('mark_generation_uncertain', expect.objectContaining({ error_code: 'cancel_retry_exhausted' }));
+});
+
 const legacyRow = (overrides: Record<string, unknown> = {}) => {
   const { provider: _provider, model: _model, ...row } = claimed(overrides);
   return row;
