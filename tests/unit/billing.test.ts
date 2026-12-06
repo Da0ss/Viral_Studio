@@ -24,10 +24,13 @@ const subscription: StripeSubscription = {
 describe('plan catalogue', () => {
   it('matches the prices and budgets seeded by the billing migration', () => {
     const sql = readFileSync('supabase/migrations/20261205120000_billing_plans_and_subscriptions.sql', 'utf8');
+    // A later migration raised the paid-plan budgets; the UI must show the effective values.
+    const raised = readFileSync('supabase/migrations/20261206140000_raise_paid_plan_budgets.sql', 'utf8');
     for (const plan of billingPlans) {
       const row = new RegExp(`\\('${plan.id}', (\\d+), (null|\\d+), (\\d+), (\\d+)\\)`).exec(sql);
       expect(row, plan.id).not.toBeNull();
-      expect(Number(row![1])).toBe(plan.budgetUsd * 1_000_000);
+      const override = new RegExp(`set monthly_budget_micro_usd = (\\d+),[^;]*where plan = '${plan.id}'`).exec(raised);
+      expect(Number(override?.[1] ?? row![1])).toBe(plan.budgetUsd * 1_000_000);
       expect(row![2] === 'null' ? null : Number(row![2])).toBe(plan.generationLimit);
       expect(Number(row![3])).toBe(plan.priceUsd * 100);
       expect(Number(row![4])).toBe(plan.priceKzt);
