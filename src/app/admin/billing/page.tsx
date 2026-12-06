@@ -20,7 +20,7 @@ export default async function BillingAdminPage({ searchParams }: { searchParams:
     admin.rpc('billing_list_pending_requests'),
     admin.rpc('billing_list_recent_decisions'),
   ]);
-  return <BillingAdminView t={t} locale={locale} error={Boolean(pending.error)}
+  return <BillingAdminView t={t} locale={locale} error={Boolean(pending.error)} recentFailed={Boolean(recent.error)}
     requests={(pending.error ? [] : pending.data ?? []) as PendingRequest[]}
     decisions={(recent.error ? [] : recent.data ?? []) as Decision[]}
     notice={parseBillingNotice(params)} />;

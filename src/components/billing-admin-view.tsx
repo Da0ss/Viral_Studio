@@ -19,8 +19,8 @@ function RequestForm({ action, request, className, label }: { action: (form: For
 }
 
 /** /admin/billing: pending Kaspi requests, the result notice with undo, and recent decisions. */
-export function BillingAdminView({ t, locale, requests, decisions, error, notice }: {
-  t: Translate; locale: string; requests: PendingRequest[]; decisions: Decision[]; error: boolean;
+export function BillingAdminView({ t, locale, requests, decisions, error, recentFailed, notice }: {
+  t: Translate; locale: string; requests: PendingRequest[]; decisions: Decision[]; error: boolean; recentFailed: boolean;
   notice: { kind: BillingNoticeKind; reference: string } | null;
 }) {
   const format = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
@@ -64,8 +64,9 @@ export function BillingAdminView({ t, locale, requests, decisions, error, notice
         </div>
       </article>)}
     </div>
-    {decisions.length > 0 && <section className="billing-recent" aria-labelledby="billing-recent-title">
+    {(decisions.length > 0 || recentFailed) && <section className="billing-recent" aria-labelledby="billing-recent-title">
       <h2 id="billing-recent-title">{t('admin.billing.recent')}</h2>
+      {recentFailed && <p className="auth-message error" role="alert">{t('msg.billing.unavailable')}</p>}
       <div className="migration-list">
         {decisions.map(decision => <article key={decision.id}>
           <b>{decision.reference} · {kzt(decision.amount_kzt)} ₸ · {planName(decision.plan)} · {t(decision.status === 'approved' ? 'admin.billing.statusApproved' : 'admin.billing.statusRejected')}</b>
