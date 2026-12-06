@@ -85,7 +85,9 @@ hosted database) makes generation multi-model:
   client role is revoked: only `service_role` reads or writes it, and clients
   never see prices. Seeds: legacy `Lightricks/LTX-Video-0.9.7-distilled`
   (50,000, enabled), `ltx` and `minimax` (50,000, enabled), `kling` and
-  `seedance` (unpriced, disabled).
+  `seedance` (unpriced, disabled). Migration `20261201090000_enable_kling_seedance`
+  enables `kling` (700,000) and `seedance` (1,600,000) and raises the daily
+  limits to 2,000,000 per user and 10,000,000 global.
 - `generation_jobs.provider`/`model` now reference the catalog through a
   composite foreign key (the former single-model CHECKs are dropped by a
   fail-closed constraint lookup). `reservation_micro_usd` and
