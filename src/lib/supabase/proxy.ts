@@ -12,6 +12,14 @@ function isPublicPath(pathname: string) {
   return publicPaths.has(pathname) || pathname.startsWith('/auth/') || searchConsoleFile.test(pathname);
 }
 
+// Auth answers 401/403 or session_not_found when the session was revoked or has expired.
+function isMissingSession(error: unknown) {
+  if (!error || typeof error !== 'object') return false;
+  const { status, code, name } = error as { status?: number; code?: string; name?: string };
+  return status === 401 || status === 403 || code === 'session_not_found' || code === 'refresh_token_not_found'
+    || name === 'AuthSessionMissingError';
+}
+
 function redirectWithSession(url: URL, response: NextResponse) {
   const redirect = NextResponse.redirect(url);
   response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
@@ -77,6 +85,15 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (user && (pathname === '/login' || pathname === '/register')) {
+    // getClaims checks only the JWT signature. After a sign-out elsewhere the session is gone on
+    // the server, but the JWT stays valid until it expires. Pages read the user with getUser and
+    // send such a user to /login; sending them back into the app from here would loop.
+    const { data: confirmed, error } = await supabase.auth.getUser();
+    if (!confirmed.user) {
+      // The session no longer exists: drop the stale cookies so the sign-in form works.
+      if (isMissingSession(error)) await supabase.auth.signOut({ scope: 'local' });
+      return response;
+    }
     const appUrl = request.nextUrl.clone();
     appUrl.pathname = '/create';
     return redirectWithSession(appUrl, response);

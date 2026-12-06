@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { getOrganizations } from '@/lib/projects';
-import { createClient } from '@/lib/supabase/server';
+import { createClient, getCurrentUser } from '@/lib/supabase/server';
 import CreateVideoPage from '@/components/create-video-page';
 import { getBillingStatus } from '@/lib/billing';
 
@@ -23,6 +23,8 @@ async function getGenerationProjects(): Promise<CreateProject[]> {
 }
 
 export default async function CreatePage() {
+  // A signed-out user has no organizations either; send them to sign in, not to onboarding.
+  if (!await getCurrentUser()) redirect('/login?next=%2Fcreate');
   if (!(await getOrganizations()).length) redirect('/onboarding');
   const [projects, billing] = await Promise.all([getGenerationProjects(), getBillingStatus()]);
   const plan = billing ? {
