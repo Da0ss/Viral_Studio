@@ -44,30 +44,19 @@ export async function POST(request: Request) {
     const args = subscriptionToApplyArgs(subscription, eventAt);
     if (!args) return reply(200); // Not created by this app (no user/plan metadata).
     const admin = createAdminClient({ requestTimeoutMs: 8_000 });
-    if (args.status === 'active' || args.status === 'trialing') {
-      // Owner rule: a second live subscription is cancelled/refunded by an operator by hand, never silently replaced.
-      const { data, error: readError } = await admin.rpc('billing_get_subscription', { target_user: args.target_user });
-      if (readError) {
-        console.error('[stripe-webhook] subscription read failed', { type: event.type, code: readError.code });
-        return reply(500); // Fail closed: Stripe retries, nothing is applied blindly.
-      }
-      const current = Array.isArray(data) ? data[0] : data;
-      // Same "live" notion as private.billing_current_plan: only active/trialing grant a plan. Any provider counts (Kaspi too).
-      if (
-        current && ['active', 'trialing'].includes(current.status) && new Date(current.current_period_end).getTime() > Date.now()
-        && (current.provider_subscription_id ?? null) !== args.subscription_id
-      ) {
-        console.warn('[stripe-webhook] duplicate subscription ignored, operator must cancel one manually', {
-          user_id: args.target_user, existing_provider: current.provider,
-          existing_subscription_id: current.provider_subscription_id ?? null, incoming_subscription_id: args.subscription_id,
-        });
-        return reply(200);
-      }
-    }
-    const { error } = await admin.rpc('billing_apply_stripe_subscription', args);
+    // The database applies the event atomically: a second live subscription never replaces the first one.
+    const { data, error } = await admin.rpc('billing_apply_stripe_subscription', args);
     if (error) {
       console.error('[stripe-webhook] apply failed', { type: event.type, code: error.code });
       return reply(500);
+    }
+    const outcome = (Array.isArray(data) ? data[0] : data) as { result?: string; existing_provider?: string | null; existing_subscription_id?: string | null } | null;
+    if (outcome?.result === 'conflict') {
+      // Owner rule: the operator cancels one of the two by hand; the conflict is also stored for /admin/billing.
+      console.warn('[stripe-webhook] duplicate subscription ignored, operator must cancel one manually', {
+        user_id: args.target_user, existing_provider: outcome.existing_provider ?? null,
+        existing_subscription_id: outcome.existing_subscription_id ?? null, incoming_subscription_id: args.subscription_id,
+      });
     }
     return reply(200);
   } catch {
