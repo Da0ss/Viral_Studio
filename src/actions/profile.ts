@@ -30,22 +30,30 @@ export async function uploadAvatar(formData: FormData): Promise<AvatarUploadResu
   const fileBytes = new Uint8Array(await file.arrayBuffer());
   if (!isImageSignature(fileBytes, file.type)) return { status: 'error', message: 'msg.profile.imageSignatureMismatch' };
 
-  const supabase = await createClient();
-  const { data: { user }, error: userError } = await supabase.auth.getUser();
-  if (userError || !user) return { status: 'error', message: 'msg.auth.sessionExpired' };
-  const { data: profile, error: profileError } = await supabase.from('profiles').select('avatar_path').eq('id', user.id).maybeSingle();
-  if (profileError || !profile) return { status: 'error', message: 'msg.profile.saveProfileFirst' };
+  let supabase: Awaited<ReturnType<typeof createClient>>;
+  let path: string;
+  let oldPath: string | null;
+  try {
+    supabase = await createClient();
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError || !user) return { status: 'error', message: 'msg.auth.sessionExpired' };
+    const { data: profile, error: profileError } = await supabase.from('profiles').select('avatar_path').eq('id', user.id).maybeSingle();
+    if (profileError || !profile) return { status: 'error', message: 'msg.profile.saveProfileFirst' };
+    oldPath = profile.avatar_path;
 
-  const path = `avatars/${user.id}/${crypto.randomUUID()}-${safeFileStem(file.name)}.${avatarExtension(file.type)}`;
-  const { error: uploadError } = await supabase.storage.from('avatars').upload(path, fileBytes, { contentType: file.type, upsert: false });
-  if (uploadError) return { status: 'error', message: 'msg.profile.avatarUploadFailed' };
+    path = `avatars/${user.id}/${crypto.randomUUID()}-${safeFileStem(file.name)}.${avatarExtension(file.type)}`;
+    const { error: uploadError } = await supabase.storage.from('avatars').upload(path, fileBytes, { contentType: file.type, upsert: false });
+    if (uploadError) return { status: 'error', message: 'msg.profile.avatarUploadFailed' };
 
-  let update = supabase.from('profiles').update({ avatar_path: path }).eq('id', user.id);
-  update = profile.avatar_path === null ? update.is('avatar_path', null) : update.eq('avatar_path', profile.avatar_path);
-  const { data: updated, error: updateError } = await update.select('id').maybeSingle();
-  if (updateError || !updated) {
-    await supabase.storage.from('avatars').remove([path]);
-    return { status: 'error', message: 'msg.profile.avatarSaveFailed' };
+    let update = supabase.from('profiles').update({ avatar_path: path }).eq('id', user.id);
+    update = profile.avatar_path === null ? update.is('avatar_path', null) : update.eq('avatar_path', profile.avatar_path);
+    const { data: updated, error: updateError } = await update.select('id').maybeSingle();
+    if (updateError || !updated) {
+      await supabase.storage.from('avatars').remove([path]);
+      return { status: 'error', message: 'msg.profile.avatarSaveFailed' };
+    }
+  } catch {
+    return { status: 'error', message: 'msg.profile.saveFailed' };
   }
   // Persistence has succeeded. Preview and cleanup failures must not invite a
   // duplicate upload or leave the form's saved avatar baseline stale.
@@ -56,7 +64,6 @@ export async function uploadAvatar(formData: FormData): Promise<AvatarUploadResu
     if (!signedError && signed?.signedUrl) signedUrl = signed.signedUrl;
   } catch { /* Treat transport failure like a missing preview. */ }
   if (!signedUrl) warnings.push('msg.profile.avatarNoPreview');
-  const oldPath = profile.avatar_path;
   if (oldPath && oldPath !== path) {
     try {
       const { error } = await supabase.storage.from('avatars').remove([oldPath]);
@@ -76,30 +83,34 @@ export async function updateProfile(input: ProfileValues): Promise<ProfileAction
     return { status: 'error', message: 'msg.common.checkForm', fieldErrors: parsed.error.flatten().fieldErrors };
   }
 
-  const supabase = await createClient();
-  const { data: { user }, error: userError } = await supabase.auth.getUser();
-  if (userError || !user?.email) return { status: 'error', message: 'msg.auth.sessionExpired' };
-
   const values = parsed.data;
   let emailChangePending = false;
-  if (values.email !== user.email.toLowerCase()) {
-    const { error } = await supabase.auth.updateUser({ email: values.email });
-    if (error) return { status: 'error', message: 'msg.profile.emailFailed' };
-    emailChangePending = true;
+  try {
+    const supabase = await createClient();
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError || !user?.email) return { status: 'error', message: 'msg.auth.sessionExpired' };
+
+    if (values.email !== user.email.toLowerCase()) {
+      const { error } = await supabase.auth.updateUser({ email: values.email });
+      if (error) return { status: 'error', message: 'msg.profile.emailFailed' };
+      emailChangePending = true;
+    }
+
+    const { data: updated, error } = await supabase.from('profiles').update({
+      name: values.name,
+      email: user.email.toLowerCase(),
+      role: values.role,
+      language: values.language,
+      timezone: values.timezone,
+      notification_email: values.notification_email,
+      notification_browser: values.notification_browser,
+      notification_marketing: values.notification_marketing,
+    }).eq('id', user.id).select('id').maybeSingle();
+
+    if (error || !updated) return { status: 'error', message: 'msg.profile.saveFailed' };
+  } catch {
+    return { status: 'error', message: 'msg.profile.saveFailed' };
   }
-
-  const { data: updated, error } = await supabase.from('profiles').update({
-    name: values.name,
-    email: user.email.toLowerCase(),
-    role: values.role,
-    language: values.language,
-    timezone: values.timezone,
-    notification_email: values.notification_email,
-    notification_browser: values.notification_browser,
-    notification_marketing: values.notification_marketing,
-  }).eq('id', user.id).select('id').maybeSingle();
-
-  if (error || !updated) return { status: 'error', message: 'msg.profile.saveFailed' };
   revalidatePath('/', 'layout');
   revalidatePath('/profile');
   return { status: 'saved', emailChangePending };
