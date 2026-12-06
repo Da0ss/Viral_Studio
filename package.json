@@ -19,9 +19,7 @@
     "test:e2e:supabase": "node scripts/test-supabase-e2e.mjs",
     "test:client-secrets": "node --test scripts/check-client-secrets.test.mjs && node scripts/check-client-secrets.mjs",
     "test:repository-secrets": "node scripts/check-repository-secrets.mjs",
-    "test:e2e": "pnpm build && playwright test",
-    "legacy:dev": "node server.mjs",
-    "legacy:build": "node build.mjs"
+    "test:e2e": "pnpm build && playwright test"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.0",

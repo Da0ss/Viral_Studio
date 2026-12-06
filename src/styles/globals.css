@@ -1,8 +1,8 @@
 @import '../../style.css';
 @import '../../local.css';
 @import '../../polish.css';
-@import '../../assets/fonts/manrope/index.css';
-@import '../../assets/fonts/roboto-condensed/index.css';
+@import '../../public/assets/fonts/manrope/index.css';
+@import '../../public/assets/fonts/roboto-condensed/index.css';
 @import './phosphor.css';
 :root { font-family: var(--font-ui); }
 
