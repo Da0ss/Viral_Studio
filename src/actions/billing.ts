@@ -1,12 +1,14 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getAppUrl } from '@/lib/supabase/config';
 import { getSiteUrl } from '@/lib/site';
 import { getBillingStatus, getKaspiPayUrl, isBillingAdmin } from '@/lib/billing';
 import { isPaidPlan } from '@/lib/billing-plans';
+import { billingNoticePath, isKaspiReference, type BillingNoticeKind } from '@/lib/billing-notice';
 import { createCheckoutSession, isStripeConfigured, setSubscriptionCancelAtPeriodEnd, subscriptionToApplyArgs } from '@/lib/stripe';
 
 export type BillingActionState = { error?: string; url?: string; reference?: string; amountKzt?: number; ok?: boolean };
@@ -83,21 +85,43 @@ async function requireAdmin() {
   return user && isBillingAdmin(user.email) ? user.email! : null;
 }
 
+type OperatorRpc = 'billing_approve_manual_request' | 'billing_reject_manual_request' | 'billing_undo_manual_decision';
+
+/** Runs one operator decision, then returns to /admin/billing with a notice about the result. */
+async function operatorDecision(form: FormData, rpc: OperatorRpc, done: BillingNoticeKind) {
+  const id = String(form.get('requestId') ?? '');
+  const reference = String(form.get('reference') ?? '');
+  const operator = await requireAdmin();
+  if (!operator || !uuidPattern.test(id) || !isKaspiReference(reference)) redirect('/admin/billing');
+  let notice: BillingNoticeKind = done;
+  try {
+    const { error } = await createAdminClient({ requestTimeoutMs: 8_000 }).rpc(rpc, { target_request: id, operator });
+    if (error) {
+      console.error('[billing] operator decision failed', { rpc, code: error.code });
+      // P0001/P0002: the database refused this decision (state changed, card active, too old).
+      if (rpc === 'billing_undo_manual_decision' && (error.code === 'P0001' || error.code === 'P0002')) notice = 'undoBlocked';
+      else if (rpc === 'billing_approve_manual_request' && error.message === 'User has an active card subscription') notice = 'cardActive';
+      else notice = 'failed';
+    }
+  } catch {
+    console.error('[billing] operator decision failed', { rpc });
+    notice = 'failed';
+  }
+  revalidatePath('/admin/billing');
+  revalidatePath('/pricing');
+  redirect(billingNoticePath(notice, reference));
+}
+
 /** Operator: confirm a Kaspi transfer and switch the plan on for a month. */
 export async function approveKaspiRequest(form: FormData): Promise<void> {
-  const id = String(form.get('requestId') ?? '');
-  const operator = await requireAdmin();
-  if (!operator || !uuidPattern.test(id)) return;
-  const { error } = await createAdminClient({ requestTimeoutMs: 8_000 }).rpc('billing_approve_manual_request', { target_request: id, operator });
-  if (error) console.error('[billing] approve failed', { code: error.code });
-  revalidatePath('/admin/billing');
+  await operatorDecision(form, 'billing_approve_manual_request', 'approved');
 }
 
 export async function rejectKaspiRequest(form: FormData): Promise<void> {
-  const id = String(form.get('requestId') ?? '');
-  const operator = await requireAdmin();
-  if (!operator || !uuidPattern.test(id)) return;
-  const { error } = await createAdminClient({ requestTimeoutMs: 8_000 }).rpc('billing_reject_manual_request', { target_request: id, operator });
-  if (error) console.error('[billing] reject failed', { code: error.code });
-  revalidatePath('/admin/billing');
+  await operatorDecision(form, 'billing_reject_manual_request', 'rejected');
+}
+
+/** Operator: undo a confirm or reject pressed by mistake. The request is pending again. */
+export async function undoKaspiDecision(form: FormData): Promise<void> {
+  await operatorDecision(form, 'billing_undo_manual_decision', 'undone');
 }

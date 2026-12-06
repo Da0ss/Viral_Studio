@@ -1,0 +1,80 @@
+import Link from 'next/link';
+import type { MessageKey } from '@/lib/i18n/messages';
+import type { BillingNoticeKind } from '@/lib/billing-notice';
+import { approveKaspiRequest, rejectKaspiRequest, undoKaspiDecision } from '@/actions/billing';
+
+export interface PendingRequest { id: string; reference: string; user_email: string | null; plan: string; amount_kzt: number; created_at: string }
+export interface Decision extends Omit<PendingRequest, 'created_at'> {
+  status: 'approved' | 'rejected'; decided_at: string; decided_by: string | null; period_end: string | null; can_undo: boolean;
+}
+
+type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string;
+
+function RequestForm({ action, request, className, label }: { action: (form: FormData) => Promise<void>; request: { id: string; reference: string }; className: string; label: string }) {
+  return <form action={action}>
+    <input type="hidden" name="requestId" value={request.id} />
+    <input type="hidden" name="reference" value={request.reference} />
+    <button className={className} type="submit">{className === 'cta' ? <span>{label}</span> : label}</button>
+  </form>;
+}
+
+/** /admin/billing: pending Kaspi requests, the result notice with undo, and recent decisions. */
+export function BillingAdminView({ t, locale, requests, decisions, error, notice }: {
+  t: Translate; locale: string; requests: PendingRequest[]; decisions: Decision[]; error: boolean;
+  notice: { kind: BillingNoticeKind; reference: string } | null;
+}) {
+  const format = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  const day = new Intl.DateTimeFormat(locale, { dateStyle: 'long' });
+  const kzt = (amount: number) => new Intl.NumberFormat('ru-RU').format(amount);
+  const planName = (plan: string) => t(plan === 'studio' ? 'pricing.plan.studio' : 'pricing.plan.pro');
+
+  const noticeDecision = notice && decisions.find(decision => decision.reference === notice.reference);
+  const noticeText = !notice ? null
+    : notice.kind === 'approved' ? (noticeDecision?.period_end
+      ? t('admin.billing.approved', { reference: notice.reference, plan: planName(noticeDecision.plan), date: day.format(new Date(noticeDecision.period_end)) })
+      : t('admin.billing.approvedShort', { reference: notice.reference }))
+    : notice.kind === 'rejected' ? t('admin.billing.rejected', { reference: notice.reference })
+    : notice.kind === 'undone' ? t('admin.billing.undone', { reference: notice.reference })
+    : notice.kind === 'undoBlocked' ? t('msg.billing.undoBlocked', { reference: notice.reference })
+    : notice.kind === 'cardActive' ? t('msg.billing.cardActive', { reference: notice.reference })
+    : t('msg.billing.decisionFailed', { reference: notice.reference });
+  const noticeOk = notice && ['approved', 'rejected', 'undone'].includes(notice.kind);
+  const noticeUndo = notice && (notice.kind === 'approved' || notice.kind === 'rejected') && noticeDecision?.can_undo ? noticeDecision : null;
+
+  return <main className="page migration-page">
+    <small>{t('admin.billing.title')}</small>
+    <h1>{t('admin.billing.title')}</h1>
+    <p className="subtitle">{t('admin.billing.subtitle')}</p>
+    {notice && noticeText && <div className={`billing-notice ${noticeOk ? 'ok' : 'error'}`} role={noticeOk ? 'status' : 'alert'}>
+      <p>{noticeText}</p>
+      <div>
+        {noticeUndo && <RequestForm action={undoKaspiDecision} request={noticeUndo} className="ghost-button" label={t('admin.billing.undo')} />}
+        <Link className="text-button" href="/admin/billing">{t('admin.billing.dismiss')}</Link>
+      </div>
+    </div>}
+    {error && <p className="auth-message error" role="alert">{t('msg.billing.unavailable')}</p>}
+    {!error && !requests.length && <p role="status">{t('admin.billing.empty')}</p>}
+    <div className="migration-list">
+      {requests.map(request => <article key={request.id}>
+        <b>{request.reference} · {kzt(request.amount_kzt)} ₸ · {planName(request.plan)}</b>
+        <span>{request.user_email ?? '—'} · {format.format(new Date(request.created_at))}</span>
+        <div className="billing-actions">
+          <RequestForm action={approveKaspiRequest} request={request} className="cta" label={t('admin.billing.approve')} />
+          <RequestForm action={rejectKaspiRequest} request={request} className="ghost-button" label={t('admin.billing.reject')} />
+        </div>
+      </article>)}
+    </div>
+    {decisions.length > 0 && <section className="billing-recent" aria-labelledby="billing-recent-title">
+      <h2 id="billing-recent-title">{t('admin.billing.recent')}</h2>
+      <div className="migration-list">
+        {decisions.map(decision => <article key={decision.id}>
+          <b>{decision.reference} · {kzt(decision.amount_kzt)} ₸ · {planName(decision.plan)} · {t(decision.status === 'approved' ? 'admin.billing.statusApproved' : 'admin.billing.statusRejected')}</b>
+          <span>{decision.user_email ?? '—'} · {format.format(new Date(decision.decided_at))}{decision.period_end ? ` · ${t('admin.billing.until', { date: day.format(new Date(decision.period_end)) })}` : ''}</span>
+          {decision.can_undo && <div className="billing-actions">
+            <RequestForm action={undoKaspiDecision} request={decision} className="ghost-button" label={t('admin.billing.undo')} />
+          </div>}
+        </article>)}
+      </div>
+    </section>}
+  </main>;
+}
