@@ -156,3 +156,16 @@ dialog.kaspi-dialog { width: min(calc(100% - 24px), 420px); max-height: calc(100
   .plan + .plan.plan-studio { padding-left: 20px; padding-right: 20px; }
   .plan-for { min-height: 0; }
 }
+.billing-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; max-width: 760px; margin-top: 28px; padding: 16px 18px; border: 1px solid var(--ink); border-left-width: 6px; background: var(--paper); }
+.billing-notice.ok { border-left-color: #477b09; }
+.billing-notice.error { border-left-color: #c8070c; }
+.billing-notice p { margin: 0; flex: 1 1 280px; line-height: 1.45; font-weight: 700; }
+.billing-notice > div { display: flex; align-items: center; gap: 16px; }
+.billing-notice .ghost-button { min-height: 40px; border-color: var(--ink); }
+.billing-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: stretch; margin-top: 6px; }
+.billing-actions .cta { margin: 0; min-height: 48px; }
+.billing-actions .cta span { color: inherit; }
+.billing-actions .ghost-button { min-height: 48px; border-color: var(--ink); }
+.billing-recent { margin-top: 56px; max-width: 760px; }
+.billing-recent h2 { margin: 0; font-size: 13px; letter-spacing: .08em; color: var(--muted); }
+.billing-recent .migration-list { margin-top: 16px; }
