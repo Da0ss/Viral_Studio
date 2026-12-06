@@ -91,8 +91,10 @@ export async function updatePassword(_: AuthState, formData: FormData): Promise<
     const store = await cookies();
     const { data: { user }, error: userError } = await supabase.auth.getUser();
     if (userError || !user) return { error: 'msg.auth.resetSessionExpired' };
-    // The marker is an HMAC-signed, expiring token bound to this user id; a forged or foreign cookie fails.
-    if (!verifyRecoveryMarker(store.get(RECOVERY_COOKIE)?.value, user.id)) return { error: 'msg.auth.resetSessionExpired' };
+    // The marker is an HMAC-signed, expiring token bound to this user id and session id (JWT claim); a forged, foreign or other-session cookie fails.
+    const { data: claimsData } = await supabase.auth.getClaims();
+    const sessionId = typeof claimsData?.claims?.session_id === 'string' ? claimsData.claims.session_id : undefined;
+    if (!verifyRecoveryMarker(store.get(RECOVERY_COOKIE)?.value, user.id, sessionId)) return { error: 'msg.auth.resetSessionExpired' };
     const { error } = await supabase.auth.updateUser({ password });
     if (error) return { error: 'msg.auth.passwordFailed' };
     store.delete(RECOVERY_COOKIE);
@@ -121,6 +123,7 @@ export async function changePassword(_: AuthState, formData: FormData): Promise<
 
 export async function logout() {
   const supabase = await getAuthClient();
+  try { (await cookies()).delete(RECOVERY_COOKIE); } catch { /* cookie store unavailable: marker expires on its own */ }
   if (supabase) await supabase.auth.signOut();
   revalidatePath('/', 'layout');
   redirect('/login');

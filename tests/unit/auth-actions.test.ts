@@ -1,8 +1,9 @@
+import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRecoveryMarker } from '@/lib/auth/recovery';
-import { changePassword, login, register, requestPasswordReset, updatePassword } from '@/actions/auth';
+import { changePassword, login, logout, register, requestPasswordReset, updatePassword } from '@/actions/auth';
 
-const mocks = vi.hoisted(() => ({ client: vi.fn(), signUp: vi.fn(), signIn: vi.fn(), reset: vi.fn(), getUser: vi.fn(), update: vi.fn(), cookieGet: vi.fn(), cookieDelete: vi.fn(), revalidate: vi.fn(), queueEvent: vi.fn() }));
+const mocks = vi.hoisted(() => ({ client: vi.fn(), signUp: vi.fn(), signIn: vi.fn(), reset: vi.fn(), getUser: vi.fn(), getClaims: vi.fn(), signOut: vi.fn(), update: vi.fn(), cookieGet: vi.fn(), cookieDelete: vi.fn(), revalidate: vi.fn(), queueEvent: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.client }));
 vi.mock('@/lib/supabase/config', () => ({ getAppUrl: () => 'https://app.example.invalid' }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: mocks.cookieGet, delete: mocks.cookieDelete }) }));
@@ -22,14 +23,16 @@ afterEach(() => vi.unstubAllEnvs());
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.client.mockResolvedValue({ auth: { signUp: mocks.signUp, signInWithPassword: mocks.signIn, resetPasswordForEmail: mocks.reset, getUser: mocks.getUser, updateUser: mocks.update } });
+  mocks.client.mockResolvedValue({ auth: { signUp: mocks.signUp, signInWithPassword: mocks.signIn, resetPasswordForEmail: mocks.reset, getUser: mocks.getUser, getClaims: mocks.getClaims, signOut: mocks.signOut, updateUser: mocks.update } });
   mocks.signUp.mockResolvedValue({ data: { session: null }, error: null });
   mocks.signIn.mockResolvedValue({ error: null });
   mocks.reset.mockResolvedValue({ error: null });
   mocks.getUser.mockResolvedValue({ data: { user: { id: 'user', email: 'owner@example.invalid' } }, error: null });
   mocks.update.mockResolvedValue({ error: null });
+  mocks.getClaims.mockResolvedValue({ data: { claims: { sub: 'user', session_id: 'sess-a' } }, error: null });
+  mocks.signOut.mockResolvedValue({ error: null });
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
-  mocks.cookieGet.mockReturnValue({ value: createRecoveryMarker('user') });
+  mocks.cookieGet.mockReturnValue({ value: createRecoveryMarker('user', 'sess-a') });
 });
 
 describe('Auth transport failures', () => {
@@ -122,23 +125,56 @@ describe('password change requires reauthentication (B6)', () => {
   });
 
   it('updatePassword refuses a marker issued for another user id', async () => {
-    mocks.cookieGet.mockReturnValue({ value: createRecoveryMarker('someone-else') });
+    mocks.cookieGet.mockReturnValue({ value: createRecoveryMarker('someone-else', 'sess-a') });
     expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
     expect(mocks.update).not.toHaveBeenCalled();
   });
 
   it('updatePassword refuses an expired marker', async () => {
-    mocks.cookieGet.mockReturnValue({ value: createRecoveryMarker('user', Date.now() - 16 * 60 * 1000) });
+    mocks.cookieGet.mockReturnValue({ value: createRecoveryMarker('user', 'sess-a', Date.now() - 16 * 60 * 1000) });
     expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
     expect(mocks.update).not.toHaveBeenCalled();
   });
 
   it('updatePassword refuses a marker with a tampered signature or when the secret is missing', async () => {
-    const good = createRecoveryMarker('user')!;
+    const good = createRecoveryMarker('user', 'sess-a')!;
     mocks.cookieGet.mockReturnValue({ value: `${good.slice(0, -1)}${good.endsWith('0') ? '1' : '0'}` });
     expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
     mocks.cookieGet.mockReturnValue({ value: good });
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
+    expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('updatePassword refuses a marker issued for another session of the same user', async () => {
+    mocks.cookieGet.mockReturnValue({ value: createRecoveryMarker('user', 'sess-b') });
+    expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('updatePassword refuses when the current session id is unavailable', async () => {
+    mocks.getClaims.mockResolvedValue({ data: { claims: { sub: 'user' } }, error: null });
+    expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('logout signs out and deletes the recovery marker cookie', async () => {
+    await expect(logout()).rejects.toThrow('NEXT_REDIRECT:/login');
+    expect(mocks.signOut).toHaveBeenCalled();
+    expect(mocks.cookieDelete).toHaveBeenCalledWith('pw_recovery');
+  });
+
+  it('logout still deletes the recovery marker cookie when signOut throws', async () => {
+    mocks.signOut.mockRejectedValue(new Error('network'));
+    await expect(logout()).rejects.toThrow('network');
+    expect(mocks.cookieDelete).toHaveBeenCalledWith('pw_recovery');
+  });
+
+  it('updatePassword refuses a legacy 3-part marker without a session id', async () => {
+    const key = createHmac('sha256', 'test-service-role-key').update('pw-recovery-v1').digest();
+    const exp = Date.now() + 60_000;
+    const mac = createHmac('sha256', key).update(`user|${exp}`).digest('hex');
+    mocks.cookieGet.mockReturnValue({ value: `user.${exp}.${mac}` });
     expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
     expect(mocks.update).not.toHaveBeenCalled();
   });

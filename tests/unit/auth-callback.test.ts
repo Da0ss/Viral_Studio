@@ -12,7 +12,7 @@ beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://app.test');
   createClient.mockResolvedValue({ auth: { exchangeCodeForSession: exchange } });
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
-  exchange.mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null });
+  exchange.mockResolvedValue({ data: { user: { id: 'user-1' }, session: { access_token: `h.${Buffer.from(JSON.stringify({ session_id: 'sess-1' })).toString('base64url')}.s` } }, error: null });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -54,9 +54,10 @@ test('callback fails closed when the production public origin is missing', async
 test('recovery callback sets the short-lived httpOnly recovery marker', async () => {
   const result = await GET(new NextRequest('https://app.test/auth/callback?code=temporary&next=%2Freset-password'));
   const cookie = result.cookies.get('pw_recovery');
-  expect(cookie?.value).toMatch(/^user-1\.\d+\.[0-9a-f]{64}$/);
-  expect(verifyRecoveryMarker(cookie?.value, 'user-1')).toBe(true);
-  expect(verifyRecoveryMarker(cookie?.value, 'user-2')).toBe(false);
+  expect(cookie?.value).toMatch(/^user-1\.sess-1\.\d+\.[0-9a-f]{64}$/);
+  expect(verifyRecoveryMarker(cookie?.value, 'user-1', 'sess-1')).toBe(true);
+  expect(verifyRecoveryMarker(cookie?.value, 'user-1', 'sess-2')).toBe(false);
+  expect(verifyRecoveryMarker(cookie?.value, 'user-2', 'sess-1')).toBe(false);
   expect(result.headers.get('set-cookie')).toMatch(/HttpOnly/i);
 });
 
