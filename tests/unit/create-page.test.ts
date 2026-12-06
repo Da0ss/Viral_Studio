@@ -4,11 +4,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  organizations: vi.fn(), redirect: vi.fn(), push: vi.fn(), createClient: vi.fn(), rows: vi.fn(),
+  organizations: vi.fn(), redirect: vi.fn(), push: vi.fn(), createClient: vi.fn(), rows: vi.fn(), currentUser: vi.fn(),
 }));
 vi.mock('@/lib/projects', () => ({ getOrganizations: mocks.organizations }));
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect, useRouter: () => ({ push: mocks.push }) }));
-vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }));
+vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient, getCurrentUser: mocks.currentUser }));
 vi.mock('@/lib/video-models', () => ({
   videoModels: [
     { id: 'ltx', name: 'LTX Test', badge: 'Fast', cost: '~$0.02', priced: true },
@@ -43,6 +43,14 @@ function queryClient(data: unknown[] | null, error: unknown = null) {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.redirect.mockImplementation(() => { throw new Error('Redirect'); });
+  mocks.currentUser.mockResolvedValue({ id: 'user-1' });
+});
+
+it('sends a signed-out user to sign in, not to onboarding', async () => {
+  mocks.currentUser.mockResolvedValue(null);
+  await expect(CreatePage()).rejects.toThrow('Redirect');
+  expect(mocks.redirect).toHaveBeenCalledWith('/login?next=%2Fcreate');
+  expect(mocks.organizations).not.toHaveBeenCalled();
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 

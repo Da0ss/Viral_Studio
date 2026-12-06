@@ -32,11 +32,36 @@ it('preserves refreshed auth cookies and cache controls on login redirects', asy
   mocks.create.mockImplementation((_url, _key, options) => ({ auth: { getClaims: async () => {
     options.cookies.setAll([{ name: 'session', value: 'fresh', options: { httpOnly: true } }], { 'Cache-Control': 'private, no-store', Pragma: 'no-cache' });
     return { data: { claims: { sub: 'user' } } };
-  } } }));
+  }, getUser: async () => ({ data: { user: { id: 'user' } }, error: null }) } }));
   const response = await updateSession(new NextRequest('http://localhost/login'));
   expect(response.status).toBe(307);
   expect(response.cookies.get('session')?.value).toBe('fresh');
   expect(response.headers.get('cache-control')).toBe('private, no-store');
   expect(response.headers.get('pragma')).toBe('no-cache');
   expect(response.headers.has('x-middleware-next')).toBe(false);
+});
+
+it('shows the sign-in form and clears cookies when the session was revoked on the server', async () => {
+  const signOut = vi.fn(async () => ({ error: null }));
+  mocks.create.mockReturnValue({ auth: {
+    getClaims: async () => ({ data: { claims: { sub: 'user' } } }),
+    getUser: async () => ({ data: { user: null }, error: { status: 403, code: 'session_not_found', name: 'AuthApiError' } }),
+    signOut,
+  } });
+  const response = await updateSession(new NextRequest('http://localhost/login?next=%2Fonboarding'));
+  expect(response.status).toBe(200);
+  expect(response.headers.get('x-middleware-next')).toBe('1');
+  expect(signOut).toHaveBeenCalledWith({ scope: 'local' });
+});
+
+it('keeps the cookies but does not redirect when Auth cannot be reached', async () => {
+  const signOut = vi.fn();
+  mocks.create.mockReturnValue({ auth: {
+    getClaims: async () => ({ data: { claims: { sub: 'user' } } }),
+    getUser: async () => ({ data: { user: null }, error: { status: 0, name: 'AuthRetryableFetchError' } }),
+    signOut,
+  } });
+  const response = await updateSession(new NextRequest('http://localhost/register'));
+  expect(response.status).toBe(200);
+  expect(signOut).not.toHaveBeenCalled();
 });
