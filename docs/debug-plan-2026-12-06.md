@@ -29,7 +29,7 @@
 | --- | --- |
 | `pnpm lint` | проходит |
 | `pnpm typecheck` | проходит |
-| `pnpm test` | 64 файла, 557 тестов, все проходят |
+| `pnpm test` | 64 файла, 557 тестов, все проходят (после S5: 61 файл, 545 тестов) |
 | `pnpm test:db` | 34 миграции, 25 SQL-файлов acceptance, все проходят |
 | `pnpm build` | проходит (с тестовыми `NEXT_PUBLIC_SUPABASE_*`) |
 
@@ -53,7 +53,7 @@
 | B8 | P2 | [ГИПОТЕЗА] | Один «непродвинутый» job делает весь cron-ответ 503 | Sonnet |
 | B9 | P3 | подтверждено | Server Actions профиля не ловят сетевые ошибки | Haiku |
 | B10 | P3 | подтверждено | Ошибки вторичных запросов молча скрываются (роли проектов, решения Kaspi) | Haiku |
-| B11 | P3 | подтверждено | Скрипт `legacy:dev` ссылается на несуществующий `server.mjs` | Haiku |
+| B11 | — | ошибка аудита | ~~Скрипт `legacy:dev` ссылается на несуществующий `server.mjs`~~ Файл был. Скрипт удалён вместе с прототипом (S6) | — |
 
 ### Заглушки и мёртвый код
 
@@ -63,8 +63,8 @@
 | S2 | `src/components/route-intro.tsx` — не используется, жёсткая дата «15 сентября 2026» | Haiku |
 | S3 | `GenerationForm` и `submitGeneration` — старый путь HF, не используются | Sonnet |
 | S4 | Дубликат `getGenerationProjects` в `src/lib/projects.ts` | Haiku |
-| S5 | API `/api/generations` и `/api/media/[assetId]/versions` — нет потребителя в UI | Sonnet |
-| S6 | Старый статический прототип в корне репозитория (13 МБ `assets/`) | Haiku |
+| S5 | API `/api/generations` и `/api/media/[assetId]/versions` — нет потребителя в UI | **сделано** в ветке `claude/remove-unused-api-and-prototype` |
+| S6 | Старый статический прототип в корне репозитория (13 МБ `assets/`) | **сделано** в ветке `claude/remove-unused-api-and-prototype` |
 | S7 | Неиспользуемые экспорты | Haiku |
 | S8 | Модели `kling` и `seedance` выключены (`priced: false`, цена `null`) | владелец |
 | S9 | Инлайн-стили в `/create` противоречат аудиту 2026-11-17, п. 10 | Haiku |
@@ -163,7 +163,7 @@
 1. Через Context7 проверьте заголовок `Idempotency-Key` и поле `expires_at` для Checkout Sessions в Stripe API.
 2. Добавьте в `stripeRequest` необязательный параметр `idempotencyKey`.
 3. Для Checkout используйте ключ `user.id + plan + текущий час` (или ключ из БД).
-4. В webhook: если у пользователя уже есть активная подписка с другим `subscription_id` — запишите событие в лог и не перезаписывайте молча. Решение (отмена второй подписки, возврат) согласуйте с владельцем.
+4. В webhook: если у пользователя уже есть активная подписка с другим `subscription_id` — запишите событие в лог и не перезаписывайте молча. Решение владельца (2026-12-06): вторую подписку оператор отменяет **вручную**. Код вторую подписку не отменяет и деньги не возвращает. Покажите конфликт оператору (лог с `user_id` и обоими `subscription_id`; при желании — строка на `/admin/billing`).
 5. Добавьте unit-тесты на заголовок и на конфликт подписок.
 
 **Готово:** повторный вызов за тот же период возвращает ту же сессию. Тесты проходят.
@@ -238,10 +238,9 @@
 2. `src/app/admin/billing/page.tsx:25` — `recent.error` игнорируется. Передайте флаг ошибки в `BillingAdminView` и покажите сообщение.
 3. Добавьте тест на каждый случай.
 
-### B11. Сломанный скрипт `legacy:dev`
+### B11. Закрыто: ошибка аудита
 
-1. Файл `server.mjs` не существует. `package.json:23` вызывает его.
-2. Удалите скрипты `legacy:dev` и `legacy:build` вместе с шагом S6. Если владелец оставляет прототип — восстановите `server.mjs` из истории git (`git log --all -- server.mjs`).
+Файл `server.mjs` существовал. Аудит прочитал список файлов не полностью. Скрипты `legacy:*` удалены вместе с прототипом (S6). Действий нет.
 
 ---
 
@@ -271,13 +270,25 @@
 1. `src/lib/projects.ts:37-49` не используется. Копия живёт в `src/app/create/page.tsx:10-23`.
 2. Удалите версию в `src/lib/projects.ts`.
 
-### S5. API без потребителя — Sonnet
+### S5. API без потребителя — СДЕЛАНО
+
+Ветка `claude/remove-unused-api-and-prototype`, коммит `7cb0b20`. Решение владельца: endpoint не нужны.
+
+Исходный план:
 **Файлы:** `src/app/api/generations/route.ts` + `getGenerationHistory` (`src/lib/generations.ts:73-153`); `src/app/api/media/[assetId]/versions/route.ts` + `getMediaVersions` (`src/lib/media.ts:11-63`).
 1. Спросите владельца: нужны ли эти endpoint для внешних клиентов.
 2. Если нет — удалите route, reader-функции и их тесты.
 3. Если да — опишите их в `docs/architecture.md`.
 
-### S6. Старый статический прототип — Haiku
+### S6. Старый статический прототип — СДЕЛАНО
+
+Ветка `claude/remove-unused-api-and-prototype`, коммит `7cb0b20`.
+- Удалены: `app.js`, `main.js`, `index.html`, `build.mjs`, `server.mjs`, `qa-profile-comparison.html`, `product-campaign.png` (корень), `assets/`, скрипты `legacy:*`.
+- Оставлены: `style.css`, `local.css`, `polish.css`. Их импортирует `src/styles/globals.css`.
+- Импорт шрифтов в `globals.css` переведён на `public/assets/fonts/` — побайтовую копию `assets/`.
+- `MIGRATION.md` и `design-qa.md` упоминают прототип как историю. Их не меняли.
+
+Исходный план:
 **Файлы в корне:** `app.js`, `index.html`, `style.css`, `local.css`, `polish.css`, `build.mjs`, `qa-profile-comparison.html`, `assets/` (13 МБ, копия `public/assets/`).
 1. Спросите владельца перед удалением.
 2. После согласия удалите файлы и скрипты `legacy:*` из `package.json`.
@@ -338,9 +349,9 @@
 
 1. ~~Включено ли «Confirm email» в hosted Supabase Auth? (B2)~~ Ответ: да, для регистрации и сброса пароля.
 2. ~~Списывать ли деньги, если пользователь отменил генерацию после её завершения у провайдера? (B1)~~ Ответ: да, списывать.
-3. Как поступать со второй подпиской Stripe: отменять автоматически или вручную? (B4)
-4. Нужны ли `/api/generations` и `/api/media/[assetId]/versions` внешним клиентам? (S5)
-5. Можно ли удалить статический прототип и `assets/` из корня? (S6)
+3. ~~Как поступать со второй подпиской Stripe? (B4)~~ Ответ: вручную.
+4. ~~Нужны ли `/api/generations` и `/api/media/[assetId]/versions`? (S5)~~ Ответ: нет. Удалено.
+5. ~~Можно ли удалить статический прототип и `assets/`? (S6)~~ Ответ: да. Удалено в отдельной ветке.
 
 ## 9. Не проверено в этом аудите
 
