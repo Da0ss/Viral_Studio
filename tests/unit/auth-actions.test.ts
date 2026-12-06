@@ -1,9 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { login, register, requestPasswordReset, updatePassword } from '@/actions/auth';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createRecoveryMarker } from '@/lib/auth/recovery';
+import { changePassword, login, register, requestPasswordReset, updatePassword } from '@/actions/auth';
 
-const mocks = vi.hoisted(() => ({ client: vi.fn(), signUp: vi.fn(), signIn: vi.fn(), reset: vi.fn(), getUser: vi.fn(), update: vi.fn(), revalidate: vi.fn(), queueEvent: vi.fn() }));
+const mocks = vi.hoisted(() => ({ client: vi.fn(), signUp: vi.fn(), signIn: vi.fn(), reset: vi.fn(), getUser: vi.fn(), update: vi.fn(), cookieGet: vi.fn(), cookieDelete: vi.fn(), revalidate: vi.fn(), queueEvent: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.client }));
 vi.mock('@/lib/supabase/config', () => ({ getAppUrl: () => 'https://app.example.invalid' }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: mocks.cookieGet, delete: mocks.cookieDelete }) }));
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidate }));
 vi.mock('@/lib/analytics-cookie', () => ({ queueAnalyticsEvent: mocks.queueEvent }));
 vi.mock('next/navigation', () => ({ redirect: (path: string) => { throw new Error(`NEXT_REDIRECT:${path}`); } }));
@@ -16,14 +18,18 @@ function form(next: string) {
   return data;
 }
 
+afterEach(() => vi.unstubAllEnvs());
+
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.client.mockResolvedValue({ auth: { signUp: mocks.signUp, signInWithPassword: mocks.signIn, resetPasswordForEmail: mocks.reset, getUser: mocks.getUser, updateUser: mocks.update } });
   mocks.signUp.mockResolvedValue({ data: { session: null }, error: null });
   mocks.signIn.mockResolvedValue({ error: null });
   mocks.reset.mockResolvedValue({ error: null });
-  mocks.getUser.mockResolvedValue({ data: { user: { id: 'user' } }, error: null });
+  mocks.getUser.mockResolvedValue({ data: { user: { id: 'user', email: 'owner@example.invalid' } }, error: null });
   mocks.update.mockResolvedValue({ error: null });
+  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
+  mocks.cookieGet.mockReturnValue({ value: createRecoveryMarker('user') });
 });
 
 describe('Auth transport failures', () => {
@@ -92,5 +98,75 @@ describe('registration destination', () => {
     mocks.signUp.mockResolvedValue({ data: { session: { access_token: 'test' } }, error: null });
     await expect(register({}, form('/team/accept?token=abc'))).rejects.toThrow('NEXT_REDIRECT:/team/accept?token=abc');
     expect(mocks.queueEvent).toHaveBeenCalledWith('sign_up');
+  });
+});
+
+describe('password change requires reauthentication (B6)', () => {
+  function pw(password: string, current?: string) {
+    const data = new FormData();
+    data.set('password', password);
+    if (current !== undefined) data.set('currentPassword', current);
+    return data;
+  }
+
+  it('updatePassword refuses an ordinary session that did not arrive through a recovery link', async () => {
+    mocks.cookieGet.mockReturnValue(undefined);
+    expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('updatePassword refuses a forged constant cookie', async () => {
+    mocks.cookieGet.mockReturnValue({ value: '1' });
+    expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('updatePassword refuses a marker issued for another user id', async () => {
+    mocks.cookieGet.mockReturnValue({ value: createRecoveryMarker('someone-else') });
+    expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('updatePassword refuses an expired marker', async () => {
+    mocks.cookieGet.mockReturnValue({ value: createRecoveryMarker('user', Date.now() - 16 * 60 * 1000) });
+    expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('updatePassword refuses a marker with a tampered signature or when the secret is missing', async () => {
+    const good = createRecoveryMarker('user')!;
+    mocks.cookieGet.mockReturnValue({ value: `${good.slice(0, -1)}${good.endsWith('0') ? '1' : '0'}` });
+    expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
+    mocks.cookieGet.mockReturnValue({ value: good });
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
+    expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('updatePassword accepts a recovery session and consumes the recovery marker', async () => {
+    expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ success: 'msg.auth.passwordUpdated' });
+    expect(mocks.update).toHaveBeenCalledWith({ password: 'new-safe-pass' });
+    expect(mocks.cookieDelete).toHaveBeenCalledWith('pw_recovery');
+  });
+
+  it('changePassword rejects a missing or wrong current password without updating', async () => {
+    expect(await changePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.currentPasswordWrong' });
+    mocks.signIn.mockResolvedValue({ error: { message: 'invalid' } });
+    expect(await changePassword({}, pw('new-safe-pass', 'wrong-pass-1'))).toEqual({ error: 'msg.auth.currentPasswordWrong' });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('changePassword verifies the current password for the session user and then updates', async () => {
+    expect(await changePassword({}, pw('new-safe-pass', 'old-safe-pass'))).toEqual({ success: 'msg.auth.passwordUpdated' });
+    expect(mocks.signIn).toHaveBeenCalledWith({ email: 'owner@example.invalid', password: 'old-safe-pass' });
+    expect(mocks.update).toHaveBeenCalledWith({ password: 'new-safe-pass' });
+  });
+
+  it('changePassword does not leak provider errors on transport failure', async () => {
+    mocks.signIn.mockRejectedValue(new Error('private provider credential'));
+    const result = await changePassword({}, pw('new-safe-pass', 'old-safe-pass'));
+    expect(result.error).toBeTruthy();
+    expect(JSON.stringify(result)).not.toContain('private provider credential');
+    expect(mocks.update).not.toHaveBeenCalled();
   });
 });

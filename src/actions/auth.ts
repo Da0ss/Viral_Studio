@@ -1,11 +1,13 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { Route } from 'next';
 import { createClient } from '@/lib/supabase/server';
 import { getAppUrl } from '@/lib/supabase/config';
 import { safeInternalPath } from '@/lib/auth/redirect';
+import { RECOVERY_COOKIE, verifyRecoveryMarker } from '@/lib/auth/recovery';
 import type { AuthState } from '@/lib/auth/types';
 import { queueAnalyticsEvent } from '@/lib/analytics-cookie';
 
@@ -79,14 +81,38 @@ export async function requestPasswordReset(_: AuthState, formData: FormData): Pr
   redirect('/forgot-password?sent=1' as Route);
 }
 
+/** Password reset: only a session created by a recovery link (marker set in /auth/callback) may skip the current password. */
 export async function updatePassword(_: AuthState, formData: FormData): Promise<AuthState> {
   const password = String(formData.get('password') || '');
   if (password.length < 8) return { error: 'msg.auth.passwordTooShort' };
   const supabase = await getAuthClient();
   if (!supabase) return { error: configurationMessage };
   try {
+    const store = await cookies();
     const { data: { user }, error: userError } = await supabase.auth.getUser();
     if (userError || !user) return { error: 'msg.auth.resetSessionExpired' };
+    // The marker is an HMAC-signed, expiring token bound to this user id; a forged or foreign cookie fails.
+    if (!verifyRecoveryMarker(store.get(RECOVERY_COOKIE)?.value, user.id)) return { error: 'msg.auth.resetSessionExpired' };
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) return { error: 'msg.auth.passwordFailed' };
+    store.delete(RECOVERY_COOKIE);
+    return { success: 'msg.auth.passwordUpdated' };
+  } catch { return { error: 'msg.auth.passwordNetworkFailed' }; }
+}
+
+/** Profile password change: an ordinary session must prove knowledge of the current password. */
+export async function changePassword(_: AuthState, formData: FormData): Promise<AuthState> {
+  const password = String(formData.get('password') || '');
+  const currentPassword = String(formData.get('currentPassword') || '');
+  if (password.length < 8) return { error: 'msg.auth.passwordTooShort' };
+  if (!currentPassword) return { error: 'msg.auth.currentPasswordWrong' };
+  const supabase = await getAuthClient();
+  if (!supabase) return { error: configurationMessage };
+  try {
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError || !user?.email) return { error: 'msg.auth.sessionExpired' };
+    const { error: verifyError } = await supabase.auth.signInWithPassword({ email: user.email, password: currentPassword });
+    if (verifyError) return { error: 'msg.auth.currentPasswordWrong' };
     const { error } = await supabase.auth.updateUser({ password });
     if (error) return { error: 'msg.auth.passwordFailed' };
     return { success: 'msg.auth.passwordUpdated' };
