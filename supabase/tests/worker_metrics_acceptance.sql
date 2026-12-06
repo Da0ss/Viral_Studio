@@ -64,10 +64,10 @@ do $$ declare metrics jsonb; begin
   if (metrics->'queues'->'generation'->>'oldest_ready_age_seconds')::bigint < 1100 then
     raise exception 'Generation oldest-ready age is incorrect';
   end if;
-  if metrics->'generation_budget'->>'daily_limit_micro_usd' <> '1000000'
+  if metrics->'generation_budget'->>'daily_limit_micro_usd' <> '10000000'
     or metrics->'generation_budget'->>'reserved_micro_usd' <> '100000'
     or metrics->'generation_budget'->>'spent_micro_usd' <> '25000'
-    or metrics->'generation_budget'->>'remaining_micro_usd' <> '875000' then
+    or metrics->'generation_budget'->>'remaining_micro_usd' <> '9875000' then
     raise exception 'Generation budget aggregate is incorrect';
   end if;
   if metrics::text ~ 'a1000000|a2000000|a4000000|a6000000|a7000000|cleanup-ready|upload-ready|fixture prompt|object_path|requested_by' then

@@ -5,8 +5,8 @@
 export const videoModels = [
   { id: 'ltx', name: 'LTX-Video (Lightricks)', badge: 'Fast', cost: '~$0.05', priced: true },
   { id: 'minimax', name: 'MiniMax Video-01', badge: 'Realism', cost: '~$0.05', priced: true },
-  { id: 'kling', name: 'Kling Video (Kuaishou)', badge: 'Pro', cost: '~$0.60', priced: false },
-  { id: 'seedance', name: 'Seedance 2.0 (ByteDance)', badge: 'Studio + Audio', cost: '~$1.20', priced: false },
+  { id: 'kling', name: 'Kling Video (Kuaishou)', badge: 'Pro', cost: '~$0.70', priced: true },
+  { id: 'seedance', name: 'Seedance 2.0 (ByteDance)', badge: 'Studio + Audio', cost: '~$1.50', priced: true },
 ] as const;
 
 export type VideoModelId = (typeof videoModels)[number]['id'];
