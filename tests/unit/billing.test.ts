@@ -173,64 +173,39 @@ describe('Stripe webhook route', () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
   describe('second subscription for the same user', () => {
-    const now = Date.now() / 1000;
     const second = { ...subscription, id: 'sub_456' };
-    const existing = (over: Record<string, unknown> = {}) => ({
-      plan: 'pro', provider: 'stripe', status: 'active', provider_customer_id: 'cus_123',
-      provider_subscription_id: 'sub_123', current_period_end: new Date((now + 86_400 * 10) * 1000).toISOString(), cancel_at_period_end: false, ...over,
-    });
     const event = (object: StripeSubscription) => JSON.stringify({ type: 'customer.subscription.created', created: 1_765_000_000, data: { object } });
-    const rpcFor = (row: unknown) => mocks.rpc.mockImplementation(async (name: string) =>
-      name === 'billing_get_subscription' ? { data: row ? [row] : [], error: null } : { data: true, error: null });
-    const applied = () => mocks.rpc.mock.calls.filter(c => c[0] === 'billing_apply_stripe_subscription');
+    const outcome = (row: Record<string, unknown>) => mocks.rpc.mockResolvedValue({ data: [row], error: null });
 
-    it('logs the conflict and does not apply a different active subscription', async () => {
-      rpcFor(existing());
+    it('logs the conflict signalled by the database and acknowledges the event', async () => {
+      outcome({ result: 'conflict', existing_provider: 'stripe', existing_subscription_id: 'sub_123' });
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       expect((await call(event(second))).status).toBe(200);
-      expect(applied()).toHaveLength(0);
+      expect(mocks.rpc).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('duplicate'), {
         user_id: userId, existing_provider: 'stripe', existing_subscription_id: 'sub_123', incoming_subscription_id: 'sub_456',
       });
     });
-    it('still applies events for the existing subscription (renewal, cancellation)', async () => {
-      rpcFor(existing());
-      expect((await call(event({ ...subscription, cancel_at_period_end: true }))).status).toBe(200);
-      expect(applied()).toHaveLength(1);
-    });
-    it('applies the new subscription once the existing one has ended', async () => {
-      rpcFor(existing({ status: 'canceled' }));
-      await call(event(second));
-      rpcFor(existing({ current_period_end: new Date((now - 3600) * 1000).toISOString() }));
-      await call(event(second));
-      rpcFor(null);
-      await call(event(second));
-      expect(applied()).toHaveLength(3);
-    });
-    it('fails closed (500, nothing applied) when the current subscription cannot be read', async () => {
-      mocks.rpc.mockImplementation(async (name: string) =>
-        name === 'billing_get_subscription' ? { data: null, error: { code: 'XX000' } } : { data: true, error: null });
-      expect((await call(event(second))).status).toBe(500);
-      expect(applied()).toHaveLength(0);
-    });
-    it('applies a new active subscription over a past_due one (past_due grants no plan)', async () => {
-      rpcFor(existing({ status: 'past_due' }));
-      expect((await call(event(second))).status).toBe(200);
-      expect(applied()).toHaveLength(1);
-    });
-    it('does not overwrite a live Kaspi subscription', async () => {
-      rpcFor(existing({ provider: 'kaspi', provider_customer_id: null, provider_subscription_id: 'kaspi-ABC123' }));
+    it('reports a live Kaspi subscription as the existing one', async () => {
+      outcome({ result: 'conflict', existing_provider: 'kaspi', existing_subscription_id: 'kaspi-ABC123' });
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       expect((await call(event(second))).status).toBe(200);
-      expect(applied()).toHaveLength(0);
       expect(warn).toHaveBeenCalledWith(expect.any(String), {
         user_id: userId, existing_provider: 'kaspi', existing_subscription_id: 'kaspi-ABC123', incoming_subscription_id: 'sub_456',
       });
     });
-    it('applies non-active events of another subscription (nothing to overwrite)', async () => {
-      rpcFor(existing());
-      await call(event({ ...second, status: 'incomplete_expired' }));
-      expect(applied()).toHaveLength(1);
+    it('does not warn when the event is applied or ignored as stale', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      outcome({ result: 'applied', existing_provider: null, existing_subscription_id: null });
+      expect((await call(event(second))).status).toBe(200);
+      outcome({ result: 'ignored', existing_provider: null, existing_subscription_id: null });
+      expect((await call(event(subscription))).status).toBe(200);
+      expect(warn).not.toHaveBeenCalled();
+    });
+    it('does no separate read before applying (the guard lives in the database)', async () => {
+      outcome({ result: 'applied' });
+      await call(event(second));
+      expect(mocks.rpc.mock.calls.map(c => c[0])).toEqual(['billing_apply_stripe_subscription']);
     });
   });
   it('asks Stripe to retry when the database write fails', async () => {

@@ -168,6 +168,7 @@ dialog.kaspi-dialog { width: min(calc(100% - 24px), 420px); max-height: calc(100
 .billing-actions .ghost-button { min-height: 48px; border-color: var(--ink); }
 .billing-recent { margin-top: 56px; max-width: 760px; }
 .billing-recent h2 { margin: 0; font-size: 13px; letter-spacing: .08em; color: var(--muted); }
+.billing-recent .subtitle { margin: 8px 0 0; }
 .billing-recent .migration-list { margin-top: 16px; }
 .create-video-form { display: grid; gap: 20px; max-width: 760px; margin-top: 28px; }
 .create-video-form .create-field { width: 100%; box-sizing: border-box; border: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; padding: 11px; }

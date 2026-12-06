@@ -67,6 +67,21 @@ async function retryCancel(admin: ReturnType<typeof createAdminClient>, id: stri
   });
 }
 
+/**
+ * Retry of a step after the provider result exists (download, storage, finalize). A cancelling job
+ * shares the cancel_retry window: past it the job goes to `uncertain` (reservation kept) instead of
+ * looping forever. Other jobs retry as before.
+ */
+async function retryStep(
+  admin: ReturnType<typeof createAdminClient>, id: string, leaseToken: string, cancelling: boolean,
+  delaySeconds: number, errorCode: string,
+) {
+  if (cancelling && await cancelRetryExhausted(admin, id)) {
+    return acknowledged(admin, 'mark_generation_uncertain', { target_job: id, token: leaseToken, error_code: 'cancel_retry_exhausted' });
+  }
+  return acknowledged(admin, 'retry_generation_poll', { target_job: id, token: leaseToken, delay_seconds: delaySeconds, error_code: errorCode });
+}
+
 async function advance(admin: ReturnType<typeof createAdminClient>, job: ClaimedJob, deadlineAt?: number): Promise<StepResult> {
   const { job_id: id, lease_token: leaseToken } = job;
   // Before the multimodel migration the claim RPCs omit provider/model; hosted CHECKs pin every
@@ -170,13 +185,8 @@ async function advance(admin: ReturnType<typeof createAdminClient>, job: Claimed
     bytes = await adapter.download(result.url, deadlineAt);
   } catch (error) {
     const code = codeOf(error);
-    if (code === 'temporary') {
-      return acknowledged(admin, 'retry_generation_poll', {
-        target_job: id, token: leaseToken, delay_seconds: backoffSeconds(2), error_code: code,
-      });
-    } else {
-      return acknowledged(admin, 'finish_generation_failure', { target_job: id, token: leaseToken, error_code: code });
-    }
+    if (code === 'temporary') return retryStep(admin, id, leaseToken, cancelling, backoffSeconds(2), code);
+    return acknowledged(admin, 'finish_generation_failure', { target_job: id, token: leaseToken, error_code: code });
   }
 
   const { data: path, error: pathError } = await admin.rpc('prepare_generation_output', { target_job: id, token: leaseToken });
@@ -196,15 +206,15 @@ async function advance(admin: ReturnType<typeof createAdminClient>, job: Claimed
   if (uploadError) {
     const { data: existing, error: readError } = await storage.download(path);
     if (readError || !existing) {
-      return acknowledged(admin, 'retry_generation_poll', { target_job: id, token: leaseToken, delay_seconds: 30, error_code: 'storage_retry' });
+      return retryStep(admin, id, leaseToken, cancelling, 30, 'storage_retry');
     }
     if (existing.size !== bytes.byteLength || existing.size > 50 * 1024 * 1024) {
-      return acknowledged(admin, 'retry_generation_poll', { target_job: id, token: leaseToken, delay_seconds: 60, error_code: 'output_conflict' });
+      return retryStep(admin, id, leaseToken, cancelling, 60, 'output_conflict');
     }
     const existingBytes = new Uint8Array(await existing.arrayBuffer());
     const hash = (value: Uint8Array) => createHash('sha256').update(value).digest('hex');
     if (hash(existingBytes) !== hash(bytes)) {
-      return acknowledged(admin, 'retry_generation_poll', { target_job: id, token: leaseToken, delay_seconds: 60, error_code: 'output_conflict' });
+      return retryStep(admin, id, leaseToken, cancelling, 60, 'output_conflict');
     }
   }
   const { data: finalizeLease, error: finalizeLeaseError } = await admin.rpc('extend_generation_lease', {
@@ -219,7 +229,7 @@ async function advance(admin: ReturnType<typeof createAdminClient>, job: Claimed
     // An RPC can commit while its response is lost. Preserve immutable bytes;
     // the next fenced lease checks the row and safely retries finalization.
     if (await isCompleted(admin, id)) return 'ok';
-    return acknowledged(admin, 'retry_generation_poll', { target_job: id, token: leaseToken, delay_seconds: 30, error_code: 'database_finalize_retry' });
+    return retryStep(admin, id, leaseToken, cancelling, 30, 'database_finalize_retry');
   }
   return 'ok';
 }

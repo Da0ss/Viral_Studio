@@ -1,10 +1,12 @@
+import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRecoveryMarker } from '@/lib/auth/recovery';
-import { changePassword, login, register, requestPasswordReset, updatePassword } from '@/actions/auth';
+import { changePassword, login, logout, register, requestPasswordReset, sendPasswordChangeCode, updatePassword } from '@/actions/auth';
 
-const mocks = vi.hoisted(() => ({ client: vi.fn(), signUp: vi.fn(), signIn: vi.fn(), reset: vi.fn(), getUser: vi.fn(), update: vi.fn(), cookieGet: vi.fn(), cookieDelete: vi.fn(), revalidate: vi.fn(), queueEvent: vi.fn() }));
+const mocks = vi.hoisted(() => ({ client: vi.fn(), signUp: vi.fn(), signIn: vi.fn(), reset: vi.fn(), getUser: vi.fn(), getClaims: vi.fn(), signOut: vi.fn(), update: vi.fn(), cookieGet: vi.fn(), cookieDelete: vi.fn(), revalidate: vi.fn(), queueEvent: vi.fn(), sendOtp: vi.fn(), verifyOtp: vi.fn(), verifierSignOut: vi.fn(), verifierSignIn: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.client }));
-vi.mock('@/lib/supabase/config', () => ({ getAppUrl: () => 'https://app.example.invalid' }));
+vi.mock('@/lib/supabase/config', () => ({ getAppUrl: () => 'https://app.example.invalid', getSupabasePublicConfig: () => ({ url: 'https://x.supabase.invalid', anonKey: 'anon' }) }));
+vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ auth: { signInWithPassword: mocks.verifierSignIn, signInWithOtp: mocks.sendOtp, verifyOtp: mocks.verifyOtp, signOut: mocks.verifierSignOut } }) }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: mocks.cookieGet, delete: mocks.cookieDelete }) }));
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidate }));
 vi.mock('@/lib/analytics-cookie', () => ({ queueAnalyticsEvent: mocks.queueEvent }));
@@ -22,14 +24,20 @@ afterEach(() => vi.unstubAllEnvs());
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.client.mockResolvedValue({ auth: { signUp: mocks.signUp, signInWithPassword: mocks.signIn, resetPasswordForEmail: mocks.reset, getUser: mocks.getUser, updateUser: mocks.update } });
+  mocks.client.mockResolvedValue({ auth: { signUp: mocks.signUp, signInWithPassword: mocks.signIn, resetPasswordForEmail: mocks.reset, getUser: mocks.getUser, getClaims: mocks.getClaims, signOut: mocks.signOut, updateUser: mocks.update } });
   mocks.signUp.mockResolvedValue({ data: { session: null }, error: null });
   mocks.signIn.mockResolvedValue({ error: null });
+  mocks.verifierSignIn.mockResolvedValue({ error: null });
+  mocks.sendOtp.mockResolvedValue({ error: null });
+  mocks.verifyOtp.mockResolvedValue({ data: { user: { id: 'user' } }, error: null });
+  mocks.verifierSignOut.mockResolvedValue({ error: null });
   mocks.reset.mockResolvedValue({ error: null });
   mocks.getUser.mockResolvedValue({ data: { user: { id: 'user', email: 'owner@example.invalid' } }, error: null });
   mocks.update.mockResolvedValue({ error: null });
+  mocks.getClaims.mockResolvedValue({ data: { claims: { sub: 'user', session_id: 'sess-a' } }, error: null });
+  mocks.signOut.mockResolvedValue({ error: null });
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
-  mocks.cookieGet.mockReturnValue({ value: createRecoveryMarker('user') });
+  mocks.cookieGet.mockReturnValue({ value: createRecoveryMarker('user', 'sess-a') });
 });
 
 describe('Auth transport failures', () => {
@@ -122,23 +130,56 @@ describe('password change requires reauthentication (B6)', () => {
   });
 
   it('updatePassword refuses a marker issued for another user id', async () => {
-    mocks.cookieGet.mockReturnValue({ value: createRecoveryMarker('someone-else') });
+    mocks.cookieGet.mockReturnValue({ value: createRecoveryMarker('someone-else', 'sess-a') });
     expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
     expect(mocks.update).not.toHaveBeenCalled();
   });
 
   it('updatePassword refuses an expired marker', async () => {
-    mocks.cookieGet.mockReturnValue({ value: createRecoveryMarker('user', Date.now() - 16 * 60 * 1000) });
+    mocks.cookieGet.mockReturnValue({ value: createRecoveryMarker('user', 'sess-a', Date.now() - 16 * 60 * 1000) });
     expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
     expect(mocks.update).not.toHaveBeenCalled();
   });
 
   it('updatePassword refuses a marker with a tampered signature or when the secret is missing', async () => {
-    const good = createRecoveryMarker('user')!;
+    const good = createRecoveryMarker('user', 'sess-a')!;
     mocks.cookieGet.mockReturnValue({ value: `${good.slice(0, -1)}${good.endsWith('0') ? '1' : '0'}` });
     expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
     mocks.cookieGet.mockReturnValue({ value: good });
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
+    expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('updatePassword refuses a marker issued for another session of the same user', async () => {
+    mocks.cookieGet.mockReturnValue({ value: createRecoveryMarker('user', 'sess-b') });
+    expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('updatePassword refuses when the current session id is unavailable', async () => {
+    mocks.getClaims.mockResolvedValue({ data: { claims: { sub: 'user' } }, error: null });
+    expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('logout signs out and deletes the recovery marker cookie', async () => {
+    await expect(logout()).rejects.toThrow('NEXT_REDIRECT:/login');
+    expect(mocks.signOut).toHaveBeenCalled();
+    expect(mocks.cookieDelete).toHaveBeenCalledWith('pw_recovery');
+  });
+
+  it('logout still deletes the recovery marker cookie when signOut throws', async () => {
+    mocks.signOut.mockRejectedValue(new Error('network'));
+    await expect(logout()).rejects.toThrow('network');
+    expect(mocks.cookieDelete).toHaveBeenCalledWith('pw_recovery');
+  });
+
+  it('updatePassword refuses a legacy 3-part marker without a session id', async () => {
+    const key = createHmac('sha256', 'test-service-role-key').update('pw-recovery-v1').digest();
+    const exp = Date.now() + 60_000;
+    const mac = createHmac('sha256', key).update(`user|${exp}`).digest('hex');
+    mocks.cookieGet.mockReturnValue({ value: `user.${exp}.${mac}` });
     expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
     expect(mocks.update).not.toHaveBeenCalled();
   });
@@ -149,24 +190,87 @@ describe('password change requires reauthentication (B6)', () => {
     expect(mocks.cookieDelete).toHaveBeenCalledWith('pw_recovery');
   });
 
+  function change(password: string, current?: string, code?: string) {
+    const data = pw(password, current);
+    if (code !== undefined) data.set('code', code);
+    return data;
+  }
+
   it('changePassword rejects a missing or wrong current password without updating', async () => {
-    expect(await changePassword({}, pw('new-safe-pass'))).toEqual({ error: 'msg.auth.currentPasswordWrong' });
-    mocks.signIn.mockResolvedValue({ error: { message: 'invalid' } });
-    expect(await changePassword({}, pw('new-safe-pass', 'wrong-pass-1'))).toEqual({ error: 'msg.auth.currentPasswordWrong' });
+    expect(await changePassword({}, change('new-safe-pass', undefined, '123456'))).toEqual({ error: 'msg.auth.currentPasswordWrong' });
+    mocks.verifierSignIn.mockResolvedValue({ error: { message: 'invalid' } });
+    expect(await changePassword({}, change('new-safe-pass', 'wrong-pass-1', '123456'))).toEqual({ error: 'msg.auth.currentPasswordWrong' });
     expect(mocks.update).not.toHaveBeenCalled();
   });
 
-  it('changePassword verifies the current password for the session user and then updates', async () => {
-    expect(await changePassword({}, pw('new-safe-pass', 'old-safe-pass'))).toEqual({ success: 'msg.auth.passwordUpdated' });
-    expect(mocks.signIn).toHaveBeenCalledWith({ email: 'owner@example.invalid', password: 'old-safe-pass' });
-    expect(mocks.update).toHaveBeenCalledWith({ password: 'new-safe-pass' });
+  it('changePassword refuses a missing or blank emailed code without updating', async () => {
+    expect(await changePassword({}, change('new-safe-pass', 'old-safe-pass'))).toEqual({ error: 'msg.auth.codeRequired' });
+    expect(await changePassword({}, change('new-safe-pass', 'old-safe-pass', '   '))).toEqual({ error: 'msg.auth.codeRequired' });
+    expect(mocks.update).not.toHaveBeenCalled();
   });
 
-  it('changePassword does not leak provider errors on transport failure', async () => {
-    mocks.signIn.mockRejectedValue(new Error('private provider credential'));
-    const result = await changePassword({}, pw('new-safe-pass', 'old-safe-pass'));
+  it('changePassword verifies password and emailed OTP on a throwaway client, then updates the user session', async () => {
+    expect(await changePassword({}, change('new-safe-pass', 'old-safe-pass', ' 123456 '))).toEqual({ success: 'msg.auth.passwordUpdated' });
+    expect(mocks.verifierSignIn).toHaveBeenCalledWith({ email: 'owner@example.invalid', password: 'old-safe-pass' });
+    expect(mocks.verifyOtp).toHaveBeenCalledWith({ email: 'owner@example.invalid', token: '123456', type: 'email' });
+    expect(mocks.signIn).not.toHaveBeenCalled(); // never sign in through the session client
+    expect(mocks.update).toHaveBeenCalledWith({ password: 'new-safe-pass' });
+    expect(mocks.verifierSignOut).toHaveBeenCalledWith({ scope: 'local' });
+  });
+
+  it('changePassword refuses a wrong or expired OTP regardless of session age and does not update', async () => {
+    mocks.verifyOtp.mockResolvedValue({ data: { user: null }, error: { code: 'otp_expired', message: 'expired' } });
+    expect(await changePassword({}, change('new-safe-pass', 'old-safe-pass', '000000'))).toEqual({ error: 'msg.auth.codeInvalid' });
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.verifierSignOut).toHaveBeenCalledWith({ scope: 'local' });
+  });
+
+  it('changePassword refuses an OTP that belongs to another user', async () => {
+    mocks.verifyOtp.mockResolvedValue({ data: { user: { id: 'someone-else' } }, error: null });
+    expect(await changePassword({}, change('new-safe-pass', 'old-safe-pass', '123456'))).toEqual({ error: 'msg.auth.codeInvalid' });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('changePassword never verifies the OTP when the current password is wrong, and still signs out locally', async () => {
+    mocks.verifierSignIn.mockResolvedValue({ error: { message: 'invalid', status: 400 } });
+    expect(await changePassword({}, change('new-safe-pass', 'wrong-pass-1', '123456'))).toEqual({ error: 'msg.auth.currentPasswordWrong' });
+    expect(mocks.verifyOtp).not.toHaveBeenCalled();
+    expect(mocks.verifierSignOut).toHaveBeenCalledWith({ scope: 'local' });
+  });
+
+  it('changePassword maps rate limiting (429) to a rate-limit message', async () => {
+    mocks.verifierSignIn.mockResolvedValue({ error: { message: 'slow down', status: 429 } });
+    expect(await changePassword({}, change('new-safe-pass', 'old-safe-pass', '123456'))).toEqual({ error: 'msg.auth.rateLimited' });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('changePassword signs out locally even when updateUser fails or the transport throws', async () => {
+    mocks.update.mockResolvedValue({ error: { message: 'weak' } });
+    expect(await changePassword({}, change('new-safe-pass', 'old-safe-pass', '123456'))).toEqual({ error: 'msg.auth.passwordFailed' });
+    expect(mocks.verifierSignOut).toHaveBeenCalledTimes(2); // password-check client and OTP client, both local
+    expect(mocks.verifierSignOut.mock.calls).toEqual([[{ scope: 'local' }], [{ scope: 'local' }]]);
+    mocks.verifierSignOut.mockRejectedValue(new Error('network'));
+    mocks.verifyOtp.mockRejectedValue(new Error('private provider credential'));
+    const result = await changePassword({}, change('new-safe-pass', 'old-safe-pass', '123456'));
     expect(result.error).toBeTruthy();
     expect(JSON.stringify(result)).not.toContain('private provider credential');
-    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.verifierSignOut).toHaveBeenCalledTimes(4);
+    expect(mocks.verifierSignOut).toHaveBeenLastCalledWith({ scope: 'local' });
+  });
+
+  it('sendPasswordChangeCode emails an OTP via a throwaway client without creating users', async () => {
+    expect(await sendPasswordChangeCode()).toEqual({ success: 'msg.auth.codeSent' });
+    expect(mocks.sendOtp).toHaveBeenCalledWith({ email: 'owner@example.invalid', options: { shouldCreateUser: false } });
+  });
+
+  it('sendPasswordChangeCode refuses without a session and reports provider failure and rate limit', async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: null }, error: { message: 'no session' } });
+    expect(await sendPasswordChangeCode()).toEqual({ error: 'msg.auth.sessionExpired' });
+    expect(mocks.sendOtp).not.toHaveBeenCalled();
+    mocks.getUser.mockResolvedValue({ data: { user: { id: 'user', email: 'owner@example.invalid' } }, error: null });
+    mocks.sendOtp.mockResolvedValue({ error: { message: 'x', status: 500 } });
+    expect(await sendPasswordChangeCode()).toEqual({ error: 'msg.auth.codeSendFailed' });
+    mocks.sendOtp.mockResolvedValue({ error: { message: 'x', status: 429 } });
+    expect(await sendPasswordChangeCode()).toEqual({ error: 'msg.auth.rateLimited' });
   });
 });

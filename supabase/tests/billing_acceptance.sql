@@ -105,13 +105,13 @@ end $$;
 -- Stripe webhook state: stale and foreign inactive events are ignored; Kaspi blocks while card is active.
 set local role service_role;
 do $$ declare t timestamptz := now(); req uuid; begin
-  if not public.billing_apply_stripe_subscription('22222222-2222-4222-8222-222222222222','pro','active','cus_A1','sub_A1',t,t+interval '1 month',false,t) then
+  if (select r.result from public.billing_apply_stripe_subscription('22222222-2222-4222-8222-222222222222','pro','active','cus_A1','sub_A1',t,t+interval '1 month',false,t) r) <> 'applied' then
     raise exception 'First Stripe event not applied'; end if;
-  if public.billing_apply_stripe_subscription('22222222-2222-4222-8222-222222222222','pro','canceled','cus_A1','sub_A1',t,t+interval '1 month',false,t-interval '1 hour') then
+  if (select r.result from public.billing_apply_stripe_subscription('22222222-2222-4222-8222-222222222222','pro','canceled','cus_A1','sub_A1',t,t+interval '1 month',false,t-interval '1 hour') r) = 'applied' then
     raise exception 'Stale Stripe event applied'; end if;
-  if public.billing_apply_stripe_subscription('22222222-2222-4222-8222-222222222222','studio','canceled','cus_A1','sub_OLD',t,t+interval '1 month',false,t+interval '1 hour') then
+  if (select r.result from public.billing_apply_stripe_subscription('22222222-2222-4222-8222-222222222222','studio','canceled','cus_A1','sub_OLD',t,t+interval '1 month',false,t+interval '1 hour') r) = 'applied' then
     raise exception 'Inactive event for another subscription applied'; end if;
-  if not public.billing_apply_stripe_subscription('22222222-2222-4222-8222-222222222222','pro','active','cus_A1','sub_A1',t,t+interval '1 month',true,t+interval '2 hours') then
+  if (select r.result from public.billing_apply_stripe_subscription('22222222-2222-4222-8222-222222222222','pro','active','cus_A1','sub_A1',t,t+interval '1 month',true,t+interval '2 hours') r) <> 'applied' then
     raise exception 'Newer Stripe event not applied'; end if;
   if not (select cancel_at_period_end from private.billing_subscriptions where user_id='22222222-2222-4222-8222-222222222222') then
     raise exception 'cancel_at_period_end not stored'; end if;

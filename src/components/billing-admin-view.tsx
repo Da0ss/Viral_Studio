@@ -8,6 +8,11 @@ export interface Decision extends Omit<PendingRequest, 'created_at'> {
   status: 'approved' | 'rejected'; decided_at: string; decided_by: string | null; period_end: string | null; can_undo: boolean;
 }
 
+export interface SubscriptionConflict {
+  id: string; user_id: string; user_email: string | null; existing_provider: 'stripe' | 'kaspi'; existing_subscription_id: string;
+  incoming_subscription_id: string; incoming_plan: string; incoming_status: string; created_at: string; resolved_at: string | null;
+}
+
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
 function RequestForm({ action, request, className, label }: { action: (form: FormData) => Promise<void>; request: { id: string; reference: string }; className: string; label: string }) {
@@ -19,8 +24,8 @@ function RequestForm({ action, request, className, label }: { action: (form: For
 }
 
 /** /admin/billing: pending Kaspi requests, the result notice with undo, and recent decisions. */
-export function BillingAdminView({ t, locale, requests, decisions, error, recentFailed, notice }: {
-  t: Translate; locale: string; requests: PendingRequest[]; decisions: Decision[]; error: boolean; recentFailed: boolean;
+export function BillingAdminView({ t, locale, requests, decisions, error, recentFailed, conflicts, conflictsFailed, notice }: {
+  t: Translate; locale: string; requests: PendingRequest[]; decisions: Decision[]; error: boolean; recentFailed: boolean; conflicts: SubscriptionConflict[]; conflictsFailed: boolean;
   notice: { kind: BillingNoticeKind; reference: string } | null;
 }) {
   const format = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
@@ -77,5 +82,19 @@ export function BillingAdminView({ t, locale, requests, decisions, error, recent
         </article>)}
       </div>
     </section>}
+    <section className="billing-recent" aria-labelledby="billing-conflicts-title">
+      <h2 id="billing-conflicts-title">{t('admin.billing.conflicts')}</h2>
+      <p className="subtitle">{t('admin.billing.conflictsHint')}</p>
+      {conflictsFailed && <p className="auth-message error" role="alert">{t('msg.billing.unavailable')}</p>}
+      {!conflictsFailed && !conflicts.length && <p role="status">{t('admin.billing.conflictsEmpty')}</p>}
+      <div className="migration-list">
+        {conflicts.map(conflict => <article key={conflict.id}>
+          <b>{conflict.user_email ?? conflict.user_id}</b>
+          <span>{t('admin.billing.conflictExisting')}: {conflict.existing_provider} {conflict.existing_subscription_id}</span>
+          <span>{t('admin.billing.conflictIncoming')}: {conflict.incoming_subscription_id} · {conflict.incoming_plan} · {conflict.incoming_status}</span>
+          <span>{format.format(new Date(conflict.created_at))}</span>
+        </article>)}
+      </div>
+    </section>
   </main>;
 }
