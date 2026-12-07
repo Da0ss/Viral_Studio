@@ -1,10 +1,10 @@
 import { getBillingAdminAccess } from '@/lib/billing-admin-auth';
 import { receiptBucket, receiptSignedUrlSeconds } from '@/lib/billing-receipt';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { isUuid } from '@/lib/uuid';
 
 export const dynamic = 'force-dynamic';
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const privateHeaders = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
 const notFound = () => new Response(null, { status: 404, headers: privateHeaders });
 
@@ -16,7 +16,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ mes
   const access = await getBillingAdminAccess();
   if (access.status !== 'ok') return notFound();
   const { messageId } = await params;
-  if (!uuidPattern.test(messageId)) return notFound();
+  if (!isUuid(messageId)) return notFound();
   try {
     const admin = createAdminClient({ requestTimeoutMs: 8_000 });
     const { data, error } = await admin.rpc('billing_get_receipt', { target_message: messageId });

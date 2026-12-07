@@ -12,10 +12,10 @@ import { getBillingAdminAccess } from '@/lib/billing-admin-auth';
 import { isPaidPlan } from '@/lib/billing-plans';
 import { billingNoticePath, isKaspiReference, maxRejectReasonLength, type BillingNoticeKind } from '@/lib/billing-notice';
 import { createCheckoutSession, isStripeConfigured, setSubscriptionCancelAtPeriodEnd, subscriptionToApplyArgs } from '@/lib/stripe';
+import { isUuid } from '@/lib/uuid';
 
 export type BillingActionState = { error?: string; url?: string; reference?: string; requestId?: string; amountKzt?: number; ok?: boolean };
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function appOrigin() {
   try { return getAppUrl(); } catch { return getSiteUrl(); }
@@ -102,7 +102,7 @@ async function operatorDecision(form: FormData, rpc: OperatorRpc, done: BillingN
   const id = String(form.get('requestId') ?? '');
   const reference = String(form.get('reference') ?? '');
   const operator = await requireAdmin();
-  if (!operator || !uuidPattern.test(id) || !isKaspiReference(reference)) redirect('/admin/billing');
+  if (!operator || !isUuid(id) || !isKaspiReference(reference)) redirect('/admin/billing');
   // Optional rejection reason: the database stores it with the decision and shows it to the user.
   const reason = rpc === 'billing_reject_manual_request' ? String(form.get('reason') ?? '').trim() : '';
   if (reason.length > maxRejectReasonLength) redirect(billingNoticePath('reasonTooLong', reference));

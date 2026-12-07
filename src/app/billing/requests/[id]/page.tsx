@@ -7,11 +7,11 @@ import { getServerTranslator } from '@/lib/i18n/server';
 import { requestStatusKey, type UserRequestRow } from '@/lib/billing-request-status';
 import { ReceiptForm } from '@/components/pricing-actions';
 import { BillingReplyForm } from '@/components/billing-reply-form';
+import { isUuid } from '@/lib/uuid';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 interface UserMessage { id: string; author: 'user' | 'operator'; body: string; has_attachment: boolean; attachment_mime: string | null; created_at: string; attachment_purged?: boolean }
 
 /** One of the user's requests: status, conversation with support, receipt upload while pending, reply form. Someone else's request is a 404. */
@@ -19,7 +19,7 @@ export default async function MyBillingRequestPage({ params }: { params: Promise
   const { id } = await params;
   const user = await getCurrentUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(`/billing/requests/${id}`)}`);
-  if (!uuidPattern.test(id)) notFound();
+  if (!isUuid(id)) notFound();
   const { t, locale } = await getServerTranslator();
   const admin = createAdminClient({ requestTimeoutMs: 8_000 });
   const [request, thread] = await Promise.all([
