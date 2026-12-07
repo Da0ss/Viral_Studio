@@ -65,3 +65,17 @@ it('forgot-password code form keeps the email field and sends it with the code',
   fireEvent.submit(screen.getByRole('button', { name: 'Verify code' }).closest('form')!);
   expect((await screen.findByRole('alert')).textContent).toBe('The code is wrong or expired. Request a new one.');
 });
+
+it.each(['reset', 'change'] as const)('%s mode shows the authenticator code field only when required', (mode) => {
+  const noop = async (): Promise<AuthState> => ({});
+  const { unmount } = render(<LocaleProvider locale="en"><AuthForm action={noop} submitLabel="Go" mode={mode} /></LocaleProvider>);
+  expect(screen.queryByLabelText('Authenticator app code')).toBeNull();
+  unmount();
+  render(<LocaleProvider locale="en"><AuthForm action={noop} submitLabel="Go" mode={mode} requireTotp /></LocaleProvider>);
+  const input = screen.getByLabelText('Authenticator app code') as HTMLInputElement;
+  expect(input.name).toBe('totp');
+  expect(input.required).toBe(true);
+  expect(input.inputMode).toBe('numeric');
+  expect(input.autocomplete).toBe('one-time-code');
+  expect(input.pattern).toBe('[0-9]{6}');
+});

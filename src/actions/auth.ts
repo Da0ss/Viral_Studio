@@ -10,6 +10,7 @@ import { getAppUrl, getSupabasePublicConfig } from '@/lib/supabase/config';
 import { safeInternalPath } from '@/lib/auth/redirect';
 import { PASSWORD_CHANGE_COOKIE, PASSWORD_CHANGE_MAX_AGE_SECONDS, PASSWORD_CHANGE_PATH, RECOVERY_COOKIE, RECOVERY_MAX_AGE_SECONDS, RECOVERY_PATH, createPasswordChangeMarker, createRecoveryMarker, sessionIdFromAccessToken, verifyPasswordChangeMarker, verifyRecoveryMarker } from '@/lib/auth/recovery';
 import type { AuthState } from '@/lib/auth/types';
+import { totpFactorRequiredForPasswordChange } from '@/lib/auth/password-mfa';
 import { queueAnalyticsEvent } from '@/lib/analytics-cookie';
 
 const configurationMessage = 'msg.auth.notConfigured';
@@ -137,6 +138,34 @@ async function signInAgainWithNewPassword(supabase: SessionClient): Promise<neve
   redirect('/login?password=updated' as Route);
 }
 
+/**
+ * GoTrue answers `insufficient_aal` when a user with a verified TOTP factor changes the password on an aal1 session.
+ * The server decides whether a code is needed (never the form): it lists the factors itself, then challenges and verifies
+ * on the user's own session client, which raises the session to aal2. Returns an error key, or null when updateUser may run. Never log the code.
+ */
+async function elevateWithTotp(supabase: SessionClient, formData: FormData): Promise<string | null> {
+  const factor = await totpFactorRequiredForPasswordChange(supabase);
+  if (!factor) return null;
+  const code = String(formData.get('totp') || '').trim();
+  if (!/^\d{6}$/.test(code)) return 'msg.auth.mfaCodeRequired';
+  const challenge = await supabase.auth.mfa.challenge({ factorId: factor.id });
+  if (challenge.error || !challenge.data) return challenge.error?.status === 429 ? 'msg.auth.rateLimited' : 'msg.auth.passwordFailed';
+  const result = await supabase.auth.mfa.verify({ factorId: factor.id, challengeId: challenge.data.id, code });
+  if (result.error) return result.error.status === 429 ? 'msg.auth.rateLimited' : 'msg.auth.mfaCodeInvalid';
+  return null;
+}
+
+/** Maps a failed `updateUser({ password })` to a specific message; `sessionExpired` is the key for a stale session. */
+function passwordUpdateError(code: string | undefined, sessionExpired: string): string {
+  switch (code) {
+    case 'same_password': return 'msg.auth.samePassword';
+    case 'weak_password': return 'msg.auth.weakPassword';
+    case 'insufficient_aal': return 'msg.auth.mfaCodeRequired';
+    case 'reauthentication_needed': return sessionExpired;
+    default: return 'msg.auth.passwordFailed';
+  }
+}
+
 /** Password reset: only a session created by a verified reset code (or an older recovery link via /auth/callback) carries the marker and may skip the current password. */
 export async function updatePassword(_: AuthState, formData: FormData): Promise<AuthState> {
   const password = String(formData.get('password') || '');
@@ -150,8 +179,10 @@ export async function updatePassword(_: AuthState, formData: FormData): Promise<
     // The marker is an HMAC-signed, expiring token bound to this user id and session id (JWT claim); a forged, foreign or other-session cookie fails.
     const sessionId = await currentSessionId(supabase);
     if (!verifyRecoveryMarker(store.get(RECOVERY_COOKIE)?.value, user.id, sessionId)) return { error: 'msg.auth.resetSessionExpired' };
+    const mfaError = await elevateWithTotp(supabase, formData);
+    if (mfaError) return { error: mfaError };
     const { error } = await supabase.auth.updateUser({ password });
-    if (error) return { error: 'msg.auth.passwordFailed' };
+    if (error) return { error: passwordUpdateError(error.code, 'msg.auth.resetSessionExpired') };
     store.delete(RECOVERY_COOKIE);
   } catch { return { error: 'msg.auth.passwordNetworkFailed' }; }
   return signInAgainWithNewPassword(supabase);
@@ -230,8 +261,10 @@ export async function changePassword(_: AuthState, formData: FormData): Promise<
     if (!verifyPasswordChangeMarker(store.get(PASSWORD_CHANGE_COOKIE)?.value, user.id, sessionId)) return { error: 'msg.auth.changeSessionExpired' };
     const { error: verifyError } = await passwordClient.auth.signInWithPassword({ email: user.email, password: currentPassword });
     if (verifyError) return { error: verifyError.status === 429 ? 'msg.auth.rateLimited' : 'msg.auth.currentPasswordWrong' };
+    const mfaError = await elevateWithTotp(supabase, formData);
+    if (mfaError) return { error: mfaError };
     const { error } = await supabase.auth.updateUser({ password });
-    if (error) return { error: 'msg.auth.passwordFailed' };
+    if (error) return { error: passwordUpdateError(error.code, 'msg.auth.changeSessionExpired') };
     store.delete(PASSWORD_CHANGE_COOKIE);
   } catch { return { error: 'msg.auth.passwordNetworkFailed' }; }
   finally { await discard(passwordClient); }

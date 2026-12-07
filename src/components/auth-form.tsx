@@ -12,6 +12,8 @@ interface AuthFormProps {
   submitLabel: string;
   mode: 'login' | 'register' | 'reset' | 'change';
   next?: string;
+  /** Password forms only: the user has a verified TOTP factor and an aal1 session, so the authenticator code is required. */
+  requireTotp?: boolean;
 }
 
 type PasswordFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'id'> & { label: string };
@@ -36,7 +38,7 @@ export function PasswordField({ label, ...inputProps }: PasswordFieldProps) {
   );
 }
 
-export function AuthForm({ action, submitLabel, mode, next }: AuthFormProps) {
+export function AuthForm({ action, submitLabel, mode, next, requireTotp = false }: AuthFormProps) {
   const { t, tm } = useI18n();
   const [state, formAction, isPending] = useActionState(action, initialAuthState);
   const isNewPassword = mode === 'reset' || mode === 'change';
@@ -49,6 +51,7 @@ export function AuthForm({ action, submitLabel, mode, next }: AuthFormProps) {
       {!isNewPassword && <label>{t('auth.email')}<input name="email" type="email" autoComplete="email" required disabled={isPending} /></label>}
       {mode === 'change' && <PasswordField label={t('auth.currentPassword')} name="currentPassword" autoComplete="current-password" required disabled={isPending} />}
       <PasswordField label={isNewPassword ? t('auth.newPassword') : t('auth.password')} name="password" minLength={8} autoComplete={isNewPassword || mode === 'register' ? 'new-password' : 'current-password'} required disabled={isPending} />
+      {isNewPassword && requireTotp && <label>{t('auth.mfaCode')}<input name="totp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required disabled={isPending} /></label>}
       {state.error && <p className="auth-message error" role="alert">{tm(state.error)}</p>}
       {state.success && <p className="auth-message success" role="status">{tm(state.success)}</p>}
       <button className="cta" type="submit" disabled={isPending}><span>{isPending ? t('auth.wait') : submitLabel}</span><i className="icon ph ph-arrow-right" /></button>

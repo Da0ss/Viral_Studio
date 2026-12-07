@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPasswordChangeMarker, createRecoveryMarker } from '@/lib/auth/recovery';
 import { changePassword, login, logout, register, requestPasswordReset, sendPasswordChangeCode, updatePassword, verifyPasswordChangeCode, verifyPasswordResetCode } from '@/actions/auth';
 
-const mocks = vi.hoisted(() => ({ client: vi.fn(), signUp: vi.fn(), signIn: vi.fn(), reset: vi.fn(), getUser: vi.fn(), getClaims: vi.fn(), signOut: vi.fn(), update: vi.fn(), cookieGet: vi.fn(), cookieSet: vi.fn(), cookieDelete: vi.fn(), revalidate: vi.fn(), queueEvent: vi.fn(), sendOtp: vi.fn(), verifyOtp: vi.fn(), sessionVerifyOtp: vi.fn(), verifierSignOut: vi.fn(), verifierSignIn: vi.fn() }));
+const mocks = vi.hoisted(() => ({ client: vi.fn(), signUp: vi.fn(), signIn: vi.fn(), reset: vi.fn(), getUser: vi.fn(), getClaims: vi.fn(), signOut: vi.fn(), update: vi.fn(), cookieGet: vi.fn(), cookieSet: vi.fn(), cookieDelete: vi.fn(), revalidate: vi.fn(), queueEvent: vi.fn(), sendOtp: vi.fn(), verifyOtp: vi.fn(), sessionVerifyOtp: vi.fn(), verifierSignOut: vi.fn(), verifierSignIn: vi.fn(), listFactors: vi.fn(), challenge: vi.fn(), mfaVerify: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.client }));
 vi.mock('@/lib/supabase/config', () => ({ getAppUrl: () => 'https://app.example.invalid', getSupabasePublicConfig: () => ({ url: 'https://x.supabase.invalid', anonKey: 'anon' }) }));
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ auth: { signInWithPassword: mocks.verifierSignIn, signInWithOtp: mocks.sendOtp, verifyOtp: mocks.verifyOtp, signOut: mocks.verifierSignOut } }) }));
@@ -24,7 +24,10 @@ afterEach(() => vi.unstubAllEnvs());
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.client.mockResolvedValue({ auth: { signUp: mocks.signUp, signInWithPassword: mocks.signIn, resetPasswordForEmail: mocks.reset, getUser: mocks.getUser, getClaims: mocks.getClaims, signOut: mocks.signOut, updateUser: mocks.update, verifyOtp: mocks.sessionVerifyOtp } });
+  mocks.client.mockResolvedValue({ auth: { signUp: mocks.signUp, signInWithPassword: mocks.signIn, resetPasswordForEmail: mocks.reset, getUser: mocks.getUser, getClaims: mocks.getClaims, signOut: mocks.signOut, updateUser: mocks.update, verifyOtp: mocks.sessionVerifyOtp, mfa: { listFactors: mocks.listFactors, challenge: mocks.challenge, verify: mocks.mfaVerify } } });
+  mocks.listFactors.mockResolvedValue({ data: { all: [] }, error: null });
+  mocks.challenge.mockResolvedValue({ data: { id: 'chal-1' }, error: null });
+  mocks.mfaVerify.mockResolvedValue({ data: {}, error: null });
   mocks.signUp.mockResolvedValue({ data: { session: null }, error: null });
   mocks.signIn.mockResolvedValue({ error: null });
   mocks.verifierSignIn.mockResolvedValue({ error: null });
@@ -360,7 +363,7 @@ describe('password change requires reauthentication (B6)', () => {
     });
 
     it('signs out locally and keeps the marker when updateUser fails, and hides transport details', async () => {
-      mocks.update.mockResolvedValue({ error: { message: 'weak' } });
+      mocks.update.mockResolvedValue({ error: { message: 'boom', code: 'unexpected_failure' } });
       expect(await changePassword({}, change('new-safe-pass', 'old-safe-pass'))).toEqual({ error: 'msg.auth.passwordFailed' });
       expect(mocks.cookieDelete).not.toHaveBeenCalled();
       expect(mocks.signOut).not.toHaveBeenCalled();
@@ -387,5 +390,111 @@ describe('password change requires reauthentication (B6)', () => {
     expect(await sendPasswordChangeCode()).toEqual({ error: 'msg.auth.codeSendFailed' });
     mocks.sendOtp.mockResolvedValue({ error: { message: 'x', status: 429 } });
     expect(await sendPasswordChangeCode()).toEqual({ error: 'msg.auth.rateLimited' });
+  });
+});
+
+describe('password update with TOTP MFA', () => {
+  const factor = { id: 'factor-1', factor_type: 'totp', status: 'verified' };
+  function pwForm(totp?: string, current?: string) {
+    const data = new FormData();
+    data.set('password', 'new-safe-pass');
+    if (current !== undefined) data.set('currentPassword', current);
+    if (totp !== undefined) data.set('totp', totp);
+    return data;
+  }
+  const flows = [
+    ['updatePassword', (totp?: string) => updatePassword({}, pwForm(totp)), 'pw_recovery', 'msg.auth.resetSessionExpired'],
+    ['changePassword', (totp?: string) => changePassword({}, pwForm(totp, 'old-safe-pass')), 'pw_change', 'msg.auth.changeSessionExpired'],
+  ] as const;
+  beforeEach(() => {
+    mocks.cookieGet.mockImplementation((name: string) => ({ value: name === 'pw_change' ? createPasswordChangeMarker('user', 'sess-a') : createRecoveryMarker('user', 'sess-a') }));
+  });
+
+  describe.each(flows)('%s', (_name, run, cookie, expiredKey) => {
+    it('asks for the code for an aal1 MFA user and does not update', async () => {
+      mocks.listFactors.mockResolvedValue({ data: { all: [factor] }, error: null });
+      for (const totp of [undefined, '', '12345', '1234567', 'abcdef', '12 456']) {
+        expect(await run(totp)).toEqual({ error: 'msg.auth.mfaCodeRequired' });
+      }
+      expect(mocks.challenge).not.toHaveBeenCalled();
+      expect(mocks.update).not.toHaveBeenCalled();
+      expect(mocks.cookieDelete).not.toHaveBeenCalled();
+    });
+
+    it('rejects a wrong code and does not update', async () => {
+      mocks.listFactors.mockResolvedValue({ data: { all: [factor] }, error: null });
+      mocks.mfaVerify.mockResolvedValue({ data: null, error: { code: 'mfa_verification_failed', status: 400 } });
+      expect(await run('000000')).toEqual({ error: 'msg.auth.mfaCodeInvalid' });
+      expect(mocks.update).not.toHaveBeenCalled();
+    });
+
+    it('maps challenge failure and rate limiting without updating', async () => {
+      mocks.listFactors.mockResolvedValue({ data: { all: [factor] }, error: null });
+      mocks.challenge.mockResolvedValue({ data: null, error: { status: 500 } });
+      expect(await run('123456')).toEqual({ error: 'msg.auth.passwordFailed' });
+      mocks.challenge.mockResolvedValue({ data: { id: 'chal-1' }, error: null });
+      mocks.mfaVerify.mockResolvedValue({ data: null, error: { status: 429 } });
+      expect(await run('123456')).toEqual({ error: 'msg.auth.rateLimited' });
+      expect(mocks.update).not.toHaveBeenCalled();
+    });
+
+    it('challenges and verifies the factor, then updates the password', async () => {
+      mocks.listFactors.mockResolvedValue({ data: { all: [{ id: 'phone', factor_type: 'phone', status: 'verified' }, { id: 'draft', factor_type: 'totp', status: 'unverified' }, factor] }, error: null });
+      mocks.mfaVerify.mockImplementation(async () => { expect(mocks.update).not.toHaveBeenCalled(); return { data: {}, error: null }; });
+      await expect(run(' 123456 ')).rejects.toThrow('NEXT_REDIRECT:/login?password=updated');
+      expect(mocks.challenge).toHaveBeenCalledWith({ factorId: 'factor-1' });
+      expect(mocks.mfaVerify).toHaveBeenCalledWith({ factorId: 'factor-1', challengeId: 'chal-1', code: '123456' });
+      expect(mocks.update).toHaveBeenCalledWith({ password: 'new-safe-pass' });
+      expect(mocks.cookieDelete).toHaveBeenCalledWith(cookie);
+      expect(mocks.signOut).toHaveBeenCalledWith({ scope: 'global' });
+    });
+
+    it('needs no code without factors, with only unverified factors, or on an aal2 session', async () => {
+      await expect(run()).rejects.toThrow('NEXT_REDIRECT:/login?password=updated');
+      mocks.listFactors.mockResolvedValue({ data: { all: [{ ...factor, status: 'unverified' }] }, error: null });
+      await expect(run()).rejects.toThrow('NEXT_REDIRECT:/login?password=updated');
+      mocks.listFactors.mockResolvedValue({ data: { all: [factor] }, error: null });
+      mocks.getClaims.mockResolvedValue({ data: { claims: { sub: 'user', session_id: 'sess-a', aal: 'aal2' } }, error: null });
+      await expect(run()).rejects.toThrow('NEXT_REDIRECT:/login?password=updated');
+      expect(mocks.challenge).not.toHaveBeenCalled();
+      expect(mocks.update).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not trust a code sent by a user who has no factor, and fails closed when factors cannot be listed', async () => {
+      await expect(run('123456')).rejects.toThrow('NEXT_REDIRECT:/login?password=updated');
+      expect(mocks.challenge).not.toHaveBeenCalled();
+      mocks.update.mockClear();
+      mocks.listFactors.mockResolvedValue({ data: null, error: { status: 500 } });
+      expect(await run('123456')).toEqual({ error: 'msg.auth.passwordNetworkFailed' });
+      expect(mocks.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['same_password', 'msg.auth.samePassword'],
+      ['weak_password', 'msg.auth.weakPassword'],
+      ['insufficient_aal', 'msg.auth.mfaCodeRequired'],
+      ['reauthentication_needed', expiredKey],
+      ['unexpected_failure', 'msg.auth.passwordFailed'],
+      [undefined, 'msg.auth.passwordFailed'],
+    ])('maps updateUser error code %s to %s', async (code, key) => {
+      mocks.update.mockResolvedValue({ error: { message: 'x', code } });
+      expect(await run()).toEqual({ error: key });
+      expect(mocks.cookieDelete).not.toHaveBeenCalled();
+      expect(mocks.signOut).not.toHaveBeenCalled();
+    });
+  });
+
+  it('changePassword checks the current password before the authenticator code', async () => {
+    mocks.listFactors.mockResolvedValue({ data: { all: [factor] }, error: null });
+    mocks.verifierSignIn.mockResolvedValue({ error: { message: 'invalid', status: 400 } });
+    expect(await changePassword({}, pwForm('123456', 'wrong-pass-1'))).toEqual({ error: 'msg.auth.currentPasswordWrong' });
+    expect(mocks.challenge).not.toHaveBeenCalled();
+  });
+
+  it('updatePassword checks the recovery marker before touching MFA', async () => {
+    mocks.listFactors.mockResolvedValue({ data: { all: [factor] }, error: null });
+    mocks.cookieGet.mockReturnValue(undefined);
+    expect(await updatePassword({}, pwForm('123456'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
+    expect(mocks.listFactors).not.toHaveBeenCalled();
   });
 });
