@@ -54,6 +54,9 @@ export async function requestKaspiPayment(plan: string): Promise<BillingActionSt
     if (!user) return { error: 'msg.auth.sessionExpired' };
     const { data, error } = await supabase.rpc('create_manual_payment_request', { requested_plan: plan });
     const row = Array.isArray(data) ? data[0] : data;
+    if (error?.code === 'P0001' && String(error.message).startsWith('Pending payment request already has a receipt')) {
+      return { error: 'msg.billing.kaspiPlanLocked' };
+    }
     if (error || !row?.reference) return { error: 'msg.billing.kaspiFailed' };
     revalidatePath('/pricing');
     return { reference: String(row.reference), requestId: row.id ? String(row.id) : undefined, amountKzt: Number(row.amount_kzt), url: getKaspiPayUrl() ?? undefined };
