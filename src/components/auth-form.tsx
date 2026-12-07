@@ -10,7 +10,7 @@ type AuthAction = (state: AuthState, formData: FormData) => Promise<AuthState>;
 interface AuthFormProps {
   action: AuthAction;
   submitLabel: string;
-  mode: 'login' | 'register' | 'forgot' | 'reset' | 'change';
+  mode: 'login' | 'register' | 'reset' | 'change';
   next?: string;
 }
 
@@ -39,7 +39,6 @@ export function PasswordField({ label, ...inputProps }: PasswordFieldProps) {
 export function AuthForm({ action, submitLabel, mode, next }: AuthFormProps) {
   const { t, tm } = useI18n();
   const [state, formAction, isPending] = useActionState(action, initialAuthState);
-  const needsPassword = mode !== 'forgot';
   const isNewPassword = mode === 'reset' || mode === 'change';
   // Sign-up with email confirmation returns a message instead of a redirect, so track it here.
   const signedUp = mode === 'register' && Boolean(state.success);
@@ -49,7 +48,7 @@ export function AuthForm({ action, submitLabel, mode, next }: AuthFormProps) {
       {next && <input type="hidden" name="next" value={next} />}
       {!isNewPassword && <label>{t('auth.email')}<input name="email" type="email" autoComplete="email" required disabled={isPending} /></label>}
       {mode === 'change' && <PasswordField label={t('auth.currentPassword')} name="currentPassword" autoComplete="current-password" required disabled={isPending} />}
-      {needsPassword && <PasswordField label={isNewPassword ? t('auth.newPassword') : t('auth.password')} name="password" minLength={8} autoComplete={isNewPassword || mode === 'register' ? 'new-password' : 'current-password'} required disabled={isPending} />}
+      <PasswordField label={isNewPassword ? t('auth.newPassword') : t('auth.password')} name="password" minLength={8} autoComplete={isNewPassword || mode === 'register' ? 'new-password' : 'current-password'} required disabled={isPending} />
       {state.error && <p className="auth-message error" role="alert">{tm(state.error)}</p>}
       {state.success && <p className="auth-message success" role="status">{tm(state.success)}</p>}
       <button className="cta" type="submit" disabled={isPending}><span>{isPending ? t('auth.wait') : submitLabel}</span><i className="icon ph ph-arrow-right" /></button>
@@ -59,18 +58,28 @@ export function AuthForm({ action, submitLabel, mode, next }: AuthFormProps) {
 
 type CodeState = AuthState & { sent?: boolean };
 
-/** Profile password change, step 1: email a code, then verify it. A verified code redirects to the change page. */
-export function PasswordCodeForm({ sendCode, verifyCode }: { sendCode: () => Promise<AuthState>; verifyCode: AuthAction }) {
+interface EmailCodeFormProps {
+  sendCode: AuthAction;
+  verifyCode: AuthAction;
+  /** Forgot password: the user types the email. Profile: the server uses the signed-in user's email. */
+  withEmail?: boolean;
+}
+
+/** Step 1 of a password change or reset: email a code, then verify it. A verified code redirects to the password page. */
+export function EmailCodeForm({ sendCode, verifyCode, withEmail = false }: EmailCodeFormProps) {
   const { t, tm } = useI18n();
   // `sent` stays true after the first successful send, so a failed resend keeps the code input.
-  const [codeState, sendAction, isSending] = useActionState(async (previous: CodeState): Promise<CodeState> => {
-    const result = await sendCode();
+  const [codeState, sendAction, isSending] = useActionState(async (previous: CodeState, formData: FormData): Promise<CodeState> => {
+    const result = await sendCode(previous, formData);
     return { ...result, sent: previous.sent || Boolean(result.success) };
   }, {} as CodeState);
   const [state, verifyAction, isVerifying] = useActionState(verifyCode, initialAuthState);
   const busy = isSending || isVerifying;
+  // Controlled: React resets uncontrolled fields after each form action, which would erase the email between steps.
+  const [email, setEmail] = useState('');
   return (
     <form className="auth-form" action={codeState.sent ? verifyAction : sendAction}>
+      {withEmail && <label>{t('auth.email')}<input name="email" type="email" autoComplete="email" required disabled={busy} value={email} onChange={(event) => setEmail(event.target.value)} /></label>}
       {codeState.sent && <label>{t('auth.code')}<input name="code" type="text" inputMode="numeric" autoComplete="one-time-code" required disabled={busy} /></label>}
       {codeState.error && <p className="auth-message error" role="alert">{tm(codeState.error)}</p>}
       {codeState.success && <p className="auth-message success" role="status">{tm(codeState.success)}</p>}

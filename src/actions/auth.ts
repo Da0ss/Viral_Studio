@@ -8,7 +8,7 @@ import { createClient as createVerifierClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { getAppUrl, getSupabasePublicConfig } from '@/lib/supabase/config';
 import { safeInternalPath } from '@/lib/auth/redirect';
-import { PASSWORD_CHANGE_COOKIE, PASSWORD_CHANGE_MAX_AGE_SECONDS, PASSWORD_CHANGE_PATH, RECOVERY_COOKIE, createPasswordChangeMarker, verifyPasswordChangeMarker, verifyRecoveryMarker } from '@/lib/auth/recovery';
+import { PASSWORD_CHANGE_COOKIE, PASSWORD_CHANGE_MAX_AGE_SECONDS, PASSWORD_CHANGE_PATH, RECOVERY_COOKIE, RECOVERY_MAX_AGE_SECONDS, RECOVERY_PATH, createPasswordChangeMarker, createRecoveryMarker, sessionIdFromAccessToken, verifyPasswordChangeMarker, verifyRecoveryMarker } from '@/lib/auth/recovery';
 import type { AuthState } from '@/lib/auth/types';
 import { queueAnalyticsEvent } from '@/lib/analytics-cookie';
 
@@ -69,17 +69,48 @@ export async function register(_: AuthState, formData: FormData): Promise<AuthSt
   redirect(next);
 }
 
+/**
+ * Forgot password, step 1: emails a one-time code (email OTP, `{{ .Token }}` in the Magic Link template).
+ * Sent on a throwaway client, so no PKCE verifier cookie is written and the form keeps its state.
+ * The answer is the same whether or not the account exists, and on provider or transport failure (non-enumerating).
+ */
 export async function requestPasswordReset(_: AuthState, formData: FormData): Promise<AuthState> {
   const email = String(formData.get('email') || '').trim().toLowerCase();
   if (!/^\S+@\S+\.\S+$/.test(email)) return { error: 'msg.auth.invalidEmail' };
   const supabase = await getAuthClient();
   if (!supabase) return { error: configurationMessage };
   try {
-    await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${getAppUrl()}/auth/callback?next=/reset-password` });
+    await createThrowawayClient().auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
   } catch { /* Preserve the same non-enumerating response for transport failures. */ }
-  // Redirect (outside the try/catch) instead of returning state: the PKCE verifier cookie set by
-  // resetPasswordForEmail makes Next treat this action as revalidating, which left useActionState pending.
-  redirect('/forgot-password?sent=1' as Route);
+  return { success: 'msg.auth.resetSent' };
+}
+
+/**
+ * Forgot password, step 2: verifies the emailed code on the user's own (cookie) client, which signs them in.
+ * Then sets the recovery marker bound to that user and the new auth session, and redirects to the reset page.
+ */
+export async function verifyPasswordResetCode(_: AuthState, formData: FormData): Promise<AuthState> {
+  const email = String(formData.get('email') || '').trim().toLowerCase();
+  const code = String(formData.get('code') || '').trim();
+  if (!/^\S+@\S+\.\S+$/.test(email)) return { error: 'msg.auth.invalidEmail' };
+  if (!code) return { error: 'msg.auth.codeRequired' };
+  const supabase = await getAuthClient();
+  if (!supabase) return { error: configurationMessage };
+  try {
+    const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type: 'email' });
+    if (error || !data?.user || !data.session) return { error: error?.status === 429 ? 'msg.auth.rateLimited' : 'msg.auth.codeInvalid' };
+    const sessionId = sessionIdFromAccessToken(data.session.access_token);
+    const marker = sessionId ? createRecoveryMarker(data.user.id, sessionId) : null;
+    if (!marker) {
+      // Fail closed: do not leave a password-less sign-in behind when the reset page cannot open.
+      await supabase.auth.signOut({ scope: 'local' });
+      return { error: configurationMessage };
+    }
+    (await cookies()).set(RECOVERY_COOKIE, marker, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: RECOVERY_MAX_AGE_SECONDS, secure: process.env.NODE_ENV === 'production' });
+  } catch { return { error: 'msg.auth.passwordNetworkFailed' }; }
+  revalidatePath('/', 'layout');
+  // Redirect outside try/catch: redirect() throws by design.
+  redirect(RECOVERY_PATH as Route);
 }
 
 type SessionClient = NonNullable<Awaited<ReturnType<typeof getAuthClient>>>;
@@ -90,7 +121,7 @@ async function currentSessionId(supabase: SessionClient): Promise<string | undef
   return typeof data?.claims?.session_id === 'string' && data.claims.session_id ? data.claims.session_id : undefined;
 }
 
-/** Password reset: only a session created by a recovery link (marker set in /auth/callback) may skip the current password. */
+/** Password reset: only a session created by a verified reset code (or an older recovery link via /auth/callback) carries the marker and may skip the current password. */
 export async function updatePassword(_: AuthState, formData: FormData): Promise<AuthState> {
   const password = String(formData.get('password') || '');
   if (password.length < 8) return { error: 'msg.auth.passwordTooShort' };

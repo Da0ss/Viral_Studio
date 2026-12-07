@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '@/components/locale-provider';
-import { AuthForm, PasswordCodeForm } from '@/components/auth-form';
+import { AuthForm, EmailCodeForm } from '@/components/auth-form';
 import type { AuthState } from '@/lib/auth/types';
 
 afterEach(cleanup);
@@ -42,7 +42,7 @@ it('change mode asks for the current and the new password, each with its own tog
 it('code form shows the code input only after the code is sent', async () => {
   const sendCode = vi.fn(async (): Promise<AuthState> => ({ success: 'msg.auth.codeSent' }));
   const verifyCode = vi.fn(async (): Promise<AuthState> => ({ error: 'msg.auth.codeInvalid' }));
-  render(<LocaleProvider locale="en"><PasswordCodeForm sendCode={sendCode} verifyCode={verifyCode} /></LocaleProvider>);
+  render(<LocaleProvider locale="en"><EmailCodeForm sendCode={sendCode} verifyCode={verifyCode} /></LocaleProvider>);
   expect(screen.queryByLabelText('Emailed code')).toBeNull();
   fireEvent.submit(screen.getByRole('button', { name: 'Send code' }).closest('form')!);
   const codeInput = await screen.findByLabelText('Emailed code');
@@ -52,4 +52,16 @@ it('code form shows the code input only after the code is sent', async () => {
   fireEvent.submit(screen.getByRole('button', { name: 'Verify code' }).closest('form')!);
   expect((await screen.findByRole('alert')).textContent).toBe('The code is wrong or expired. Request a new one.');
   expect(verifyCode).toHaveBeenCalledTimes(1);
+});
+
+it('forgot-password code form keeps the email field and sends it with the code', async () => {
+  const sendCode = vi.fn(async (): Promise<AuthState> => ({ success: 'msg.auth.resetSent' }));
+  const verifyCode = vi.fn(async (_state: AuthState, formData: FormData): Promise<AuthState> => ({ error: formData.get('email') === 'user@example.invalid' && formData.get('code') === '123456' ? 'msg.auth.codeInvalid' : 'msg.auth.invalidEmail' }));
+  render(<LocaleProvider locale="en"><EmailCodeForm withEmail sendCode={sendCode} verifyCode={verifyCode} /></LocaleProvider>);
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'user@example.invalid' } });
+  fireEvent.submit(screen.getByRole('button', { name: 'Send code' }).closest('form')!);
+  fireEvent.change(await screen.findByLabelText('Emailed code'), { target: { value: '123456' } });
+  expect((sendCode.mock.calls[0] as unknown as [AuthState, FormData])[1].get('email')).toBe('user@example.invalid');
+  fireEvent.submit(screen.getByRole('button', { name: 'Verify code' }).closest('form')!);
+  expect((await screen.findByRole('alert')).textContent).toBe('The code is wrong or expired. Request a new one.');
 });

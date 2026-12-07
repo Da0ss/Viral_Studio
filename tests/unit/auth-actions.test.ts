@@ -1,9 +1,9 @@
 import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPasswordChangeMarker, createRecoveryMarker } from '@/lib/auth/recovery';
-import { changePassword, login, logout, register, requestPasswordReset, sendPasswordChangeCode, updatePassword, verifyPasswordChangeCode } from '@/actions/auth';
+import { changePassword, login, logout, register, requestPasswordReset, sendPasswordChangeCode, updatePassword, verifyPasswordChangeCode, verifyPasswordResetCode } from '@/actions/auth';
 
-const mocks = vi.hoisted(() => ({ client: vi.fn(), signUp: vi.fn(), signIn: vi.fn(), reset: vi.fn(), getUser: vi.fn(), getClaims: vi.fn(), signOut: vi.fn(), update: vi.fn(), cookieGet: vi.fn(), cookieSet: vi.fn(), cookieDelete: vi.fn(), revalidate: vi.fn(), queueEvent: vi.fn(), sendOtp: vi.fn(), verifyOtp: vi.fn(), verifierSignOut: vi.fn(), verifierSignIn: vi.fn() }));
+const mocks = vi.hoisted(() => ({ client: vi.fn(), signUp: vi.fn(), signIn: vi.fn(), reset: vi.fn(), getUser: vi.fn(), getClaims: vi.fn(), signOut: vi.fn(), update: vi.fn(), cookieGet: vi.fn(), cookieSet: vi.fn(), cookieDelete: vi.fn(), revalidate: vi.fn(), queueEvent: vi.fn(), sendOtp: vi.fn(), verifyOtp: vi.fn(), sessionVerifyOtp: vi.fn(), verifierSignOut: vi.fn(), verifierSignIn: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.client }));
 vi.mock('@/lib/supabase/config', () => ({ getAppUrl: () => 'https://app.example.invalid', getSupabasePublicConfig: () => ({ url: 'https://x.supabase.invalid', anonKey: 'anon' }) }));
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ auth: { signInWithPassword: mocks.verifierSignIn, signInWithOtp: mocks.sendOtp, verifyOtp: mocks.verifyOtp, signOut: mocks.verifierSignOut } }) }));
@@ -24,7 +24,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.client.mockResolvedValue({ auth: { signUp: mocks.signUp, signInWithPassword: mocks.signIn, resetPasswordForEmail: mocks.reset, getUser: mocks.getUser, getClaims: mocks.getClaims, signOut: mocks.signOut, updateUser: mocks.update } });
+  mocks.client.mockResolvedValue({ auth: { signUp: mocks.signUp, signInWithPassword: mocks.signIn, resetPasswordForEmail: mocks.reset, getUser: mocks.getUser, getClaims: mocks.getClaims, signOut: mocks.signOut, updateUser: mocks.update, verifyOtp: mocks.sessionVerifyOtp } });
   mocks.signUp.mockResolvedValue({ data: { session: null }, error: null });
   mocks.signIn.mockResolvedValue({ error: null });
   mocks.verifierSignIn.mockResolvedValue({ error: null });
@@ -56,22 +56,24 @@ describe('Auth transport failures', () => {
     expect(await requestPasswordReset({}, data)).toEqual({ error: 'msg.auth.invalidEmail' });
     expect(mocks.reset).not.toHaveBeenCalled();
   });
-  it('redirects to the sent confirmation after a successful recovery request', async () => {
-    await expect(requestPasswordReset({}, form('/projects'))).rejects.toThrow('NEXT_REDIRECT:/forgot-password?sent=1');
-    expect(mocks.reset).toHaveBeenCalledTimes(1);
+  it('emails a reset code on a throwaway client without creating users', async () => {
+    expect(await requestPasswordReset({}, form('/projects'))).toEqual({ success: 'msg.auth.resetSent' });
+    expect(mocks.sendOtp).toHaveBeenCalledWith({ email: 'invitee@example.invalid', options: { shouldCreateUser: false } });
+    expect(mocks.reset).not.toHaveBeenCalled();
   });
   it.each([
-    ['a provider error', () => mocks.reset.mockResolvedValue({ error: { message: 'User not found' } })],
-    ['a network failure', () => mocks.reset.mockRejectedValue(new Error('private transport detail'))],
-  ])('redirects identically (non-enumerating) on %s', async (_label, arrange) => {
+    ['a provider error', () => mocks.sendOtp.mockResolvedValue({ error: { message: 'Signups not allowed for otp', status: 422 } })],
+    ['rate limiting', () => mocks.sendOtp.mockResolvedValue({ error: { message: 'slow down', status: 429 } })],
+    ['a network failure', () => mocks.sendOtp.mockRejectedValue(new Error('private transport detail'))],
+  ])('answers identically (non-enumerating) on %s', async (_label, arrange) => {
     arrange();
-    await expect(requestPasswordReset({}, form('/projects'))).rejects.toThrow('NEXT_REDIRECT:/forgot-password?sent=1');
-    expect(mocks.reset).toHaveBeenCalledTimes(1);
+    expect(await requestPasswordReset({}, form('/projects'))).toEqual({ success: 'msg.auth.resetSent' });
+    expect(mocks.sendOtp).toHaveBeenCalledTimes(1);
   });
   it('returns the not-configured error without redirecting when the client is unavailable', async () => {
     mocks.client.mockRejectedValue(new Error('missing env'));
     expect(await requestPasswordReset({}, form('/projects'))).toEqual({ error: 'msg.auth.notConfigured' });
-    expect(mocks.reset).not.toHaveBeenCalled();
+    expect(mocks.sendOtp).not.toHaveBeenCalled();
   });
   it('keeps successful login redirect outside error handling', async () => {
     await expect(login({}, form('/projects'))).rejects.toThrow('NEXT_REDIRECT:/projects');
@@ -82,6 +84,60 @@ describe('Auth transport failures', () => {
     mocks.signIn.mockResolvedValue({ error: { message: 'invalid' } });
     expect(await login({}, form('/projects'))).toEqual({ error: 'msg.auth.invalidCredentials' });
     expect(mocks.queueEvent).not.toHaveBeenCalled();
+  });
+});
+
+describe('forgot password: verify the emailed code', () => {
+  function token(sessionId: string) {
+    return `h.${Buffer.from(JSON.stringify({ session_id: sessionId })).toString('base64url')}.s`;
+  }
+  function resetForm(email: string, code?: string) {
+    const data = new FormData();
+    data.set('email', email);
+    if (code !== undefined) data.set('code', code);
+    return data;
+  }
+  beforeEach(() => {
+    mocks.sessionVerifyOtp.mockResolvedValue({ data: { user: { id: 'user' }, session: { access_token: token('sess-r') } }, error: null });
+  });
+
+  it('refuses an invalid email or a blank code without calling the provider', async () => {
+    expect(await verifyPasswordResetCode({}, resetForm('nope', '123456'))).toEqual({ error: 'msg.auth.invalidEmail' });
+    expect(await verifyPasswordResetCode({}, resetForm('owner@example.invalid', '  '))).toEqual({ error: 'msg.auth.codeRequired' });
+    expect(mocks.sessionVerifyOtp).not.toHaveBeenCalled();
+  });
+
+  it('verifies the code on the session client, sets a recovery marker for the new session and redirects to the reset page', async () => {
+    await expect(verifyPasswordResetCode({}, resetForm(' Owner@Example.invalid ', ' 123456 '))).rejects.toThrow('NEXT_REDIRECT:/reset-password');
+    expect(mocks.sessionVerifyOtp).toHaveBeenCalledWith({ email: 'owner@example.invalid', token: '123456', type: 'email' });
+    const [name, value, options] = mocks.cookieSet.mock.calls[0];
+    expect(name).toBe('pw_recovery');
+    expect(options).toMatchObject({ httpOnly: true, sameSite: 'lax', path: '/', maxAge: 900 });
+    expect(String(value).startsWith('user.sess-r.')).toBe(true);
+    // The marker opens updatePassword for that session only.
+    mocks.cookieGet.mockReturnValue({ value });
+    mocks.getClaims.mockResolvedValue({ data: { claims: { sub: 'user', session_id: 'sess-r' } }, error: null });
+    expect(await updatePassword({}, (() => { const d = new FormData(); d.set('password', 'new-safe-pass'); return d; })())).toEqual({ success: 'msg.auth.passwordUpdated' });
+  });
+
+  it('refuses a wrong or expired code and maps rate limiting', async () => {
+    mocks.sessionVerifyOtp.mockResolvedValue({ data: { user: null, session: null }, error: { code: 'otp_expired', message: 'expired', status: 403 } });
+    expect(await verifyPasswordResetCode({}, resetForm('owner@example.invalid', '000000'))).toEqual({ error: 'msg.auth.codeInvalid' });
+    mocks.sessionVerifyOtp.mockResolvedValue({ data: { user: null, session: null }, error: { message: 'slow down', status: 429 } });
+    expect(await verifyPasswordResetCode({}, resetForm('owner@example.invalid', '000000'))).toEqual({ error: 'msg.auth.rateLimited' });
+    expect(mocks.cookieSet).not.toHaveBeenCalled();
+  });
+
+  it('fails closed and signs out locally when the marker cannot be created', async () => {
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
+    expect(await verifyPasswordResetCode({}, resetForm('owner@example.invalid', '123456'))).toEqual({ error: 'msg.auth.notConfigured' });
+    expect(mocks.signOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(mocks.cookieSet).not.toHaveBeenCalled();
+  });
+
+  it('hides transport details', async () => {
+    mocks.sessionVerifyOtp.mockRejectedValue(new Error('private provider credential'));
+    expect(await verifyPasswordResetCode({}, resetForm('owner@example.invalid', '123456'))).toEqual({ error: 'msg.auth.passwordNetworkFailed' });
   });
 });
 

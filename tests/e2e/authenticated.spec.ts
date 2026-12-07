@@ -25,50 +25,36 @@ const requiredNativeFixture = {
 const missingNativeFixture = Object.entries(requiredNativeFixture).filter(([, value]) => !value).map(([name]) => name);
 const admin = url && serviceKey ? createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } }) : null;
 
-async function waitForRecoveryLink(email: string, expectedAuthOrigin: string): Promise<string> {
+/** Reads the newest 6-digit code emailed to `email` after `since` (ms) from the local Supabase mail service (Mailpit). */
+async function waitForEmailCode(email: string, since: number): Promise<string> {
   const mailUrl = process.env.E2E_MAIL_URL;
   if (!mailUrl) throw new Error('Local email testing URL is missing.');
   const parsedMailUrl = new URL(mailUrl);
   if (parsedMailUrl.protocol !== 'http:' || !['localhost', '127.0.0.1', '[::1]'].includes(parsedMailUrl.hostname)) {
     throw new Error('Recovery mail must come from the local Supabase email-testing service.');
   }
-  const mailbox = email.split('@')[0];
   const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
     try {
       const listResponse = await fetch(new URL('/api/v1/messages?start=0&limit=50', mailUrl), { signal: AbortSignal.timeout(3_000) });
       if (listResponse.ok) {
-        const result: { messages?: Array<{ ID?: string; To?: Array<{ Email?: string; Address?: string }> }> } = await listResponse.json();
-        // Mailpit names the recipient field Address; older Inbucket-compatible responses used Email.
-        const messages = (result.messages ?? []).filter(message => message.To?.some(recipient => (recipient.Address ?? recipient.Email)?.toLowerCase() === email.toLowerCase()));
+        const result: { messages?: Array<{ ID?: string; Created?: string; To?: Array<{ Email?: string; Address?: string }> }> } = await listResponse.json();
+        // Mailpit names the recipient field Address; older Inbucket-compatible responses used Email. Newest messages come first.
+        const messages = (result.messages ?? []).filter(message => message.To?.some(recipient => (recipient.Address ?? recipient.Email)?.toLowerCase() === email.toLowerCase())
+          && Date.parse(message.Created ?? '') >= since - 2_000);
         for (const message of messages) {
           if (!message.ID) continue;
           const detailResponse = await fetch(new URL(`/api/v1/message/${encodeURIComponent(message.ID)}`, mailUrl), { signal: AbortSignal.timeout(3_000) });
           if (!detailResponse.ok) continue;
-          const detail: unknown = await detailResponse.json();
-          const contents: string[] = [];
-          const collect = (value: unknown) => {
-            if (typeof value === 'string') contents.push(value);
-            else if (Array.isArray(value)) value.forEach(collect);
-            else if (value && typeof value === 'object') Object.values(value).forEach(collect);
-          };
-          collect(detail);
-          for (const content of contents) {
-            const matches = content.match(/https?:\/\/[^\s"'<>]+/g) ?? [];
-            for (const match of matches) {
-              const href = match.replaceAll('&amp;', '&').replaceAll('\\/', '/').replace(/[),.;]+$/, '');
-              try {
-                const link = new URL(href);
-                if (link.origin === expectedAuthOrigin && link.pathname === '/auth/v1/verify' && link.searchParams.get('type') === 'recovery') return link.toString();
-              } catch { /* Ignore non-URL email content. */ }
-            }
-          }
+          const detail: { Text?: string; HTML?: string } = await detailResponse.json();
+          const code = `${detail.Text ?? ''} ${detail.HTML ?? ''}`.match(/(?<!\d)(\d{6})(?!\d)/)?.[1];
+          if (code) return code;
         }
       }
     } catch { /* Retry transient local-mail startup and polling failures until the bounded deadline. */ }
     await new Promise(resolve => setTimeout(resolve, 300));
   }
-  throw new Error('The local Supabase recovery email did not arrive with a recovery verification link.');
+  throw new Error('The local Supabase email with a 6-digit code did not arrive.');
 }
 
 test.describe('native local Supabase acceptance', () => {
@@ -355,14 +341,15 @@ test('two real Auth users create a project, share media/chat, and receive privat
     stage('media deletion and password recovery');
     await owner.goto('/forgot-password');
     await owner.getByLabel('Email').fill(ownerEmail!);
-    // Since Next 16.4 a fetch-action redirect answers 200 with x-action-redirect (no Location); the client router navigates.
-    const resetResponse = await performOwnerAction('/forgot-password', () => owner.getByRole('button', { name: 'Отправить ссылку' }).click());
-    expect(resetResponse.headers()['x-action-redirect']).toContain('/forgot-password?sent=1');
-    await expect(owner).toHaveURL(/\/forgot-password\?sent=1$/);
+    const codeRequestedAt = Date.now();
+    await performOwnerAction('/forgot-password', () => owner.getByRole('button', { name: 'Отправить код' }).click());
     await expect(owner.getByRole('status')).toContainText('Если аккаунт существует', { timeout: 15_000 });
-    const recoveryLink = await waitForRecoveryLink(ownerEmail!, new URL(url!).origin);
+    const resetCode = await waitForEmailCode(ownerEmail!, codeRequestedAt);
     const updatedPassword = `Recovered-${fixtureId.slice(0, 12)}!9`;
-    await owner.goto(recoveryLink);
+    await owner.getByLabel('Код из письма').fill(resetCode);
+    // Since Next 16.4 a fetch-action redirect answers 200 with x-action-redirect (no Location); the client router navigates.
+    const verifyResponse = await performOwnerAction('/forgot-password', () => owner.getByRole('button', { name: 'Подтвердить код' }).click());
+    expect(verifyResponse.headers()['x-action-redirect']).toContain('/reset-password');
     await expect(owner).toHaveURL(/\/reset-password$/);
     await owner.getByLabel('Новый пароль').fill(updatedPassword);
     await performOwnerAction('/reset-password', () => owner.getByRole('button', { name: 'Обновить пароль' }).click());
