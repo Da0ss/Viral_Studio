@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), cleanup: vi.fn(), reconcile: vi.fn(), generation: vi.fn(), email: vi.fn() }));
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), cleanup: vi.fn(), reconcile: vi.fn(), generation: vi.fn(), email: vi.fn(), receipts: vi.fn() }));
 vi.mock('@/lib/worker-authorization', () => ({ authorizeScheduledWorker: mocks.auth }));
 vi.mock('@/lib/media-cleanup-adapter', () => ({ runOneMediaCleanup: mocks.cleanup }));
 vi.mock('@/lib/media-upload-reconcile-adapter', () => ({ runOneMediaUploadReconcile: mocks.reconcile }));
 vi.mock('@/lib/billing-email-adapter', () => ({ runOneBillingEmail: mocks.email }));
+vi.mock('@/lib/billing-receipt-cleanup-adapter', () => ({ runOneBillingReceiptCleanup: mocks.receipts }));
 vi.mock('@/lib/generation-worker', () => ({ runGenerationWorkerBatch: mocks.generation }));
 import { GET } from '@/app/api/internal/workers/route';
 
@@ -82,4 +83,17 @@ test('billing email queue runs only when switched on with a key and a sender', a
   mocks.email.mockClear();
   expect((await GET(new Request('https://app.test/api/internal/workers'))).status).toBe(503);
   expect(mocks.email).not.toHaveBeenCalled();
+});
+
+test('billing receipt cleanup queue runs only when its flag is true', async () => {
+  for (const flag of ['MEDIA_CLEANUP_ENABLED', 'MEDIA_UPLOAD_RECONCILE_ENABLED', 'GENERATION_ENABLED']) vi.stubEnv(flag, 'false');
+  mocks.receipts.mockResolvedValue('empty');
+  vi.stubEnv('BILLING_RECEIPT_CLEANUP_ENABLED', 'false');
+  expect((await GET(new Request('https://app.test/api/internal/workers'))).status).toBe(503);
+  expect(mocks.receipts).not.toHaveBeenCalled();
+  vi.stubEnv('BILLING_RECEIPT_CLEANUP_ENABLED', 'true');
+  const response = await GET(new Request('https://app.test/api/internal/workers'));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ counts: { queues: { billing_receipt_cleanup: { started: 1, empty: 1 } } } });
+  expect(mocks.receipts).toHaveBeenCalledWith(expect.any(Number));
 });

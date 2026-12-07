@@ -5,8 +5,8 @@ import type { BillingNoticeKind } from '@/lib/billing-notice';
 import { approveKaspiRequest, rejectKaspiRequest, undoKaspiDecision } from '@/actions/billing';
 
 export interface PendingRequest { id: string; reference: string; user_email: string | null; plan: string; amount_kzt: number; created_at: string;
-  receipt_count: number; last_receipt_id: string | null; last_comment: string | null }
-export interface Decision extends Omit<PendingRequest, 'created_at' | 'receipt_count' | 'last_receipt_id' | 'last_comment'> {
+  receipt_count: number; last_receipt_id: string | null; last_comment: string | null; purged_count?: number }
+export interface Decision extends Omit<PendingRequest, 'created_at' | 'receipt_count' | 'last_receipt_id' | 'last_comment' | 'purged_count'> {
   status: 'approved' | 'rejected'; decided_at: string; decided_by: string | null; period_end: string | null; can_undo: boolean;
 }
 
@@ -94,7 +94,7 @@ export function BillingAdminView({ t, locale, inbox, inboxFailed, requests, deci
         <span className="billing-receipt">
           {request.last_receipt_id
             ? <>{t('admin.billing.receiptCount', { count: request.receipt_count })} · <a href={`/admin/billing/receipt/${request.last_receipt_id}`} target="_blank" rel="noopener noreferrer">{t('admin.billing.receiptOpen')}</a></>
-            : t('admin.billing.receiptNone')}
+            : request.purged_count ? t('billing.receiptPurged') : t('admin.billing.receiptNone')}
         </span>
         {request.last_comment && <span>{t('admin.billing.receiptComment')}: {request.last_comment}</span>}
         <Link className="text-button" href={`/admin/billing/requests/${request.id}` as Route}>{t('admin.billing.openRequest')}</Link>

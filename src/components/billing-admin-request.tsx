@@ -6,7 +6,7 @@ import { RequestForm } from '@/components/billing-admin-view';
 
 export interface AdminThreadRequest { id: string; reference: string; user_email: string | null; plan: string; amount_kzt: number; status: 'pending' | 'approved' | 'rejected';
   created_at: string; decided_at: string | null; decided_by: string | null; needs_info: boolean }
-export interface AdminThreadMessage { id: string; author: 'user' | 'operator'; operator: string | null; body: string; has_attachment: boolean; attachment_mime: string | null; created_at: string }
+export interface AdminThreadMessage { id: string; author: 'user' | 'operator'; operator: string | null; body: string; has_attachment: boolean; attachment_mime: string | null; created_at: string; attachment_purged?: boolean }
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
@@ -52,6 +52,7 @@ export function BillingAdminRequest({ t, locale, request, messages, failed, noti
               <time dateTime={message.created_at}>{format.format(new Date(message.created_at))}</time>
             </header>
             {message.body && <p>{message.body}</p>}
+            {message.attachment_purged && <p className="billing-receipt-purged">{t('billing.receiptPurged')}</p>}
             {message.has_attachment && <a href={`/admin/billing/receipt/${message.id}`} target="_blank" rel="noopener noreferrer">{t('admin.billing.attachment', { type: message.attachment_mime ?? '' })} · {t('admin.billing.receiptOpen')}</a>}
           </div>)}
         </div>

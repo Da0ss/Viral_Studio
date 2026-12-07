@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-interface UserMessage { id: string; author: 'user' | 'operator'; body: string; has_attachment: boolean; attachment_mime: string | null; created_at: string }
+interface UserMessage { id: string; author: 'user' | 'operator'; body: string; has_attachment: boolean; attachment_mime: string | null; created_at: string; attachment_purged?: boolean }
 
 /** One of the user's requests: status, conversation with support, receipt upload while pending, reply form. Someone else's request is a 404. */
 export default async function MyBillingRequestPage({ params }: { params: Promise<{ id: string }> }) {
@@ -56,6 +56,7 @@ export default async function MyBillingRequestPage({ params }: { params: Promise
             </header>
             {message.body && <p>{message.body}</p>}
             {message.has_attachment && <p>{t('billing.requests.receiptAttached')}</p>}
+            {message.attachment_purged && <p>{t('billing.receiptPurged')}</p>}
           </div>)}
         </div>
         <BillingReplyForm requestId={row.id} />

@@ -78,3 +78,10 @@ it('lists the inbox with unread badge, needs-info marker and a link to the reque
   expect(screen.getByText(translate('en', 'admin.billing.needsInfo'))).toBeTruthy();
   expect(screen.getByRole('link', { name: translate('en', 'admin.billing.openRequest') }).getAttribute('href')).toBe('/admin/billing/requests/r1');
 });
+
+it('shows the purged-receipt text instead of "No receipt yet" and no link', () => {
+  render(<BillingAdminView t={t} locale="en" inbox={[]} inboxFailed={false} requests={[{ ...pendingRequest, purged_count: 1 }]} decisions={[]} error={false} notice={null} recentFailed={false} conflicts={[]} conflictsFailed={false} />);
+  expect(screen.getByText(translate('en', 'billing.receiptPurged'))).toBeTruthy();
+  expect(screen.queryByText(translate('en', 'admin.billing.receiptNone'))).toBeNull();
+  expect(screen.queryByRole('link', { name: translate('en', 'admin.billing.receiptOpen') })).toBeNull();
+});

@@ -1,3 +1,4 @@
+import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -14,6 +15,7 @@ vi.mock('@/lib/i18n/server', () => ({ getServerTranslator: async () => ({ locale
 vi.mock('@/actions/billing', () => ({ approveKaspiRequest: vi.fn(), rejectKaspiRequest: vi.fn(), undoKaspiDecision: vi.fn() }));
 vi.mock('@/actions/billing-chat', () => ({ sendOperatorMessage: vi.fn(), sendUserMessage: vi.fn() }));
 vi.mock('@/actions/billing-receipts', () => ({ uploadKaspiReceipt: vi.fn() }));
+vi.mock('@/components/billing-reply-form', () => ({ BillingReplyForm: () => null }));
 import AdminRequestPage from '@/app/admin/billing/requests/[id]/page';
 import UserRequestPage from '@/app/billing/requests/[id]/page';
 
@@ -76,6 +78,17 @@ describe('user request page', () => {
     mocks.rpc.mockImplementation(async (name: string) => ({
       data: name === 'billing_get_my_request' ? [{ ...thread, receipt_count: 0, unread_count: 1 }] : name === 'billing_list_my_thread' ? [] : 1, error: null,
     }));
+  });
+
+  it('shows the localized text for a purged receipt and no attachment line', async () => {
+    mocks.rpc.mockImplementation(async (name: string) => ({
+      data: name === 'billing_get_my_request' ? [{ ...thread, status: 'approved', receipt_count: 0, unread_count: 0 }]
+        : name === 'billing_list_my_thread' ? [{ id: 'm1', author: 'user', body: '', has_attachment: false, attachment_mime: null, attachment_purged: true, created_at: '2026-12-01T10:00:00Z' }] : 1,
+      error: null,
+    }));
+    const html = renderToStaticMarkup(await load());
+    expect(html).toContain('billing.receiptPurged');
+    expect(html).not.toContain('billing.requests.receiptAttached');
   });
 
   it('sends a signed-out visitor to login without any database call', async () => {
