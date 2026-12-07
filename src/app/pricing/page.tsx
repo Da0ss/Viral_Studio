@@ -42,7 +42,7 @@ function CurrentPlan({ status, locale, t }: { status: BillingStatus; locale: str
       {status.generationLimit !== null && <> · {t('pricing.usageGenerations', { used: status.generationsUsed, limit: status.generationLimit })}</>}</p>
     <p className="plan-period">{period}</p>
     {status.source === 'stripe' && <RenewalToggle cancelAtPeriodEnd={status.cancelAtPeriodEnd} />}
-    {status.pending && <KaspiInstructions reference={status.pending.reference} amountKzt={status.pending.amountKzt} url={getKaspiPayUrl()} />}
+    {status.pending && <KaspiInstructions reference={status.pending.reference} requestId={status.pending.id} amountKzt={status.pending.amountKzt} url={getKaspiPayUrl()} />}
   </section>;
 }
 

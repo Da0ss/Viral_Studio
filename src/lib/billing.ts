@@ -6,7 +6,7 @@ import { isPaidPlan, type BillingPlanId, type BillingStatus } from '@/lib/billin
 interface StatusRow {
   plan: string; source: string; period_end: string; budget_micro_usd: number | string; used_micro_usd: number | string;
   generation_limit: number | null; generations_used: number; subscription_status: string | null; cancel_at_period_end: boolean;
-  pending_reference: string | null; pending_plan: string | null; pending_amount_kzt: number | null;
+  pending_reference: string | null; pending_plan: string | null; pending_amount_kzt: number | null; pending_id: string | null;
 }
 
 /** The signed-in user's plan and usage. Null when signed out or the billing migration is not applied yet. */
@@ -30,7 +30,7 @@ export async function getBillingStatus(): Promise<BillingStatus | null> {
       subscriptionStatus: row.subscription_status,
       cancelAtPeriodEnd: row.cancel_at_period_end,
       pending: row.pending_reference && isPaidPlan(row.pending_plan) && row.pending_amount_kzt
-        ? { reference: row.pending_reference, plan: row.pending_plan, amountKzt: row.pending_amount_kzt }
+        ? { id: row.pending_id, reference: row.pending_reference, plan: row.pending_plan, amountKzt: row.pending_amount_kzt }
         : null,
     };
   } catch {

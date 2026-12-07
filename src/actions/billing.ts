@@ -12,7 +12,7 @@ import { isPaidPlan } from '@/lib/billing-plans';
 import { billingNoticePath, isKaspiReference, type BillingNoticeKind } from '@/lib/billing-notice';
 import { createCheckoutSession, isStripeConfigured, setSubscriptionCancelAtPeriodEnd, subscriptionToApplyArgs } from '@/lib/stripe';
 
-export type BillingActionState = { error?: string; url?: string; reference?: string; amountKzt?: number; ok?: boolean };
+export type BillingActionState = { error?: string; url?: string; reference?: string; requestId?: string; amountKzt?: number; ok?: boolean };
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -55,7 +55,7 @@ export async function requestKaspiPayment(plan: string): Promise<BillingActionSt
     const row = Array.isArray(data) ? data[0] : data;
     if (error || !row?.reference) return { error: 'msg.billing.kaspiFailed' };
     revalidatePath('/pricing');
-    return { reference: String(row.reference), amountKzt: Number(row.amount_kzt), url: getKaspiPayUrl() ?? undefined };
+    return { reference: String(row.reference), requestId: row.id ? String(row.id) : undefined, amountKzt: Number(row.amount_kzt), url: getKaspiPayUrl() ?? undefined };
   } catch {
     return { error: 'msg.billing.kaspiFailed' };
   }

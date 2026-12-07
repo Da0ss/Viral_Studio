@@ -46,3 +46,25 @@ it('shows an alert when subscription conflicts failed to load', () => {
   expect(screen.getByRole('alert').textContent).toBe(translate('en', 'msg.billing.unavailable'));
   expect(screen.queryByText(translate('en', 'admin.billing.conflictsEmpty'))).toBeNull();
 });
+
+const pendingRequest = { id: 'r1', reference: 'VS-ABC123', user_email: 'u@example.com', plan: 'pro', amount_kzt: 5000, created_at: '2026-12-01T10:00:00Z',
+  receipt_count: 0, last_receipt_id: null, last_comment: null };
+
+it('shows "No receipt yet" for a pending request without receipts', () => {
+  render(<BillingAdminView t={t} locale="en" requests={[pendingRequest]} decisions={[]} error={false} notice={null} recentFailed={false} conflicts={[]} conflictsFailed={false} />);
+  expect(screen.getByText(translate('en', 'admin.billing.receiptNone'))).toBeTruthy();
+  expect(screen.queryByRole('link', { name: translate('en', 'admin.billing.receiptOpen') })).toBeNull();
+});
+
+it('shows the receipt count, a safe link to the last receipt and the comment as plain text', () => {
+  const comment = '<img src=x onerror=alert(1)>';
+  const { container } = render(<BillingAdminView t={t} locale="en" requests={[{ ...pendingRequest, receipt_count: 2, last_receipt_id: 'msg-1', last_comment: comment }]}
+    decisions={[]} error={false} notice={null} recentFailed={false} conflicts={[]} conflictsFailed={false} />);
+  const link = screen.getByRole('link', { name: translate('en', 'admin.billing.receiptOpen') });
+  expect(link.getAttribute('href')).toBe('/admin/billing/receipt/msg-1');
+  expect(link.getAttribute('target')).toBe('_blank');
+  expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  expect(screen.getByText(/Receipts: 2/)).toBeTruthy();
+  expect(container.textContent).toContain(comment);
+  expect(container.querySelector('img')).toBeNull();
+});

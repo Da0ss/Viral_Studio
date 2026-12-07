@@ -189,3 +189,8 @@ dialog.kaspi-dialog { width: min(calc(100% - 24px), 420px); max-height: calc(100
 .password-toggle:hover, .password-toggle:focus-visible { color: var(--ink); }
 .auth-form .text-button { justify-self: center; min-height: 44px; font-size: 14px; }
 .auth-form .text-button:disabled { opacity: .45; cursor: not-allowed; }
+.kaspi-receipt { display: grid; gap: 8px; border-top: 1px solid var(--ink); padding-top: 12px; }
+.kaspi-receipt p { margin: 0; line-height: 1.45; font-size: 14px; }
+.kaspi-receipt label { display: grid; gap: 4px; font-size: 13px; }
+.kaspi-receipt textarea { font: inherit; padding: 8px; resize: vertical; }
+.kaspi-receipt .ghost-button { min-height: 44px; }

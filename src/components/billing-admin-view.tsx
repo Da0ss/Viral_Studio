@@ -3,8 +3,9 @@ import type { MessageKey } from '@/lib/i18n/messages';
 import type { BillingNoticeKind } from '@/lib/billing-notice';
 import { approveKaspiRequest, rejectKaspiRequest, undoKaspiDecision } from '@/actions/billing';
 
-export interface PendingRequest { id: string; reference: string; user_email: string | null; plan: string; amount_kzt: number; created_at: string }
-export interface Decision extends Omit<PendingRequest, 'created_at'> {
+export interface PendingRequest { id: string; reference: string; user_email: string | null; plan: string; amount_kzt: number; created_at: string;
+  receipt_count: number; last_receipt_id: string | null; last_comment: string | null }
+export interface Decision extends Omit<PendingRequest, 'created_at' | 'receipt_count' | 'last_receipt_id' | 'last_comment'> {
   status: 'approved' | 'rejected'; decided_at: string; decided_by: string | null; period_end: string | null; can_undo: boolean;
 }
 
@@ -64,6 +65,12 @@ export function BillingAdminView({ t, locale, requests, decisions, error, recent
       {requests.map(request => <article key={request.id}>
         <b>{request.reference} · {kzt(request.amount_kzt)} ₸ · {planName(request.plan)}</b>
         <span>{request.user_email ?? '—'} · {format.format(new Date(request.created_at))}</span>
+        <span className="billing-receipt">
+          {request.last_receipt_id
+            ? <>{t('admin.billing.receiptCount', { count: request.receipt_count })} · <a href={`/admin/billing/receipt/${request.last_receipt_id}`} target="_blank" rel="noopener noreferrer">{t('admin.billing.receiptOpen')}</a></>
+            : t('admin.billing.receiptNone')}
+        </span>
+        {request.last_comment && <span>{t('admin.billing.receiptComment')}: {request.last_comment}</span>}
         <div className="billing-actions">
           <RequestForm action={approveKaspiRequest} request={request} className="cta" label={t('admin.billing.approve')} />
           <RequestForm action={rejectKaspiRequest} request={request} className="ghost-button" label={t('admin.billing.reject')} />
