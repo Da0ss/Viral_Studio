@@ -22,10 +22,7 @@
     "test:e2e": "pnpm build && playwright test"
   },
   "dependencies": {
-    "@fontsource-variable/manrope": "^5.3.0",
-    "@fontsource-variable/roboto-condensed": "^5.3.0",
     "@hookform/resolvers": "5.2.2",
-    "@phosphor-icons/web": "^2.1.2",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.117.2",
     "next": "16.4.6",
