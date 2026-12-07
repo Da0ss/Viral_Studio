@@ -8,7 +8,7 @@ import { createClient as createVerifierClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { getAppUrl, getSupabasePublicConfig } from '@/lib/supabase/config';
 import { safeInternalPath } from '@/lib/auth/redirect';
-import { RECOVERY_COOKIE, verifyRecoveryMarker } from '@/lib/auth/recovery';
+import { PASSWORD_CHANGE_COOKIE, PASSWORD_CHANGE_MAX_AGE_SECONDS, PASSWORD_CHANGE_PATH, RECOVERY_COOKIE, createPasswordChangeMarker, verifyPasswordChangeMarker, verifyRecoveryMarker } from '@/lib/auth/recovery';
 import type { AuthState } from '@/lib/auth/types';
 import { queueAnalyticsEvent } from '@/lib/analytics-cookie';
 
@@ -82,6 +82,14 @@ export async function requestPasswordReset(_: AuthState, formData: FormData): Pr
   redirect('/forgot-password?sent=1' as Route);
 }
 
+type SessionClient = NonNullable<Awaited<ReturnType<typeof getAuthClient>>>;
+
+/** The auth session id (JWT `session_id` claim) of the signed-in user; markers are bound to it. */
+async function currentSessionId(supabase: SessionClient): Promise<string | undefined> {
+  const { data } = await supabase.auth.getClaims();
+  return typeof data?.claims?.session_id === 'string' && data.claims.session_id ? data.claims.session_id : undefined;
+}
+
 /** Password reset: only a session created by a recovery link (marker set in /auth/callback) may skip the current password. */
 export async function updatePassword(_: AuthState, formData: FormData): Promise<AuthState> {
   const password = String(formData.get('password') || '');
@@ -93,8 +101,7 @@ export async function updatePassword(_: AuthState, formData: FormData): Promise<
     const { data: { user }, error: userError } = await supabase.auth.getUser();
     if (userError || !user) return { error: 'msg.auth.resetSessionExpired' };
     // The marker is an HMAC-signed, expiring token bound to this user id and session id (JWT claim); a forged, foreign or other-session cookie fails.
-    const { data: claimsData } = await supabase.auth.getClaims();
-    const sessionId = typeof claimsData?.claims?.session_id === 'string' ? claimsData.claims.session_id : undefined;
+    const sessionId = await currentSessionId(supabase);
     if (!verifyRecoveryMarker(store.get(RECOVERY_COOKIE)?.value, user.id, sessionId)) return { error: 'msg.auth.resetSessionExpired' };
     const { error } = await supabase.auth.updateUser({ password });
     if (error) return { error: 'msg.auth.passwordFailed' };
@@ -109,12 +116,12 @@ function createThrowawayClient() {
   return createVerifierClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
 }
 
-/** Both throwaway sign-ins create real server sessions; end them. scope 'local' only: 'global' would sign the user out everywhere. */
+/** Throwaway sign-ins (password check, OTP check) create real server sessions; end them. scope 'local' only: 'global' would sign the user out everywhere. */
 async function discard(verifier: ReturnType<typeof createThrowawayClient>) {
   try { await verifier.auth.signOut({ scope: 'local' }); } catch { /* best effort */ }
 }
 
-/** Emails a one-time code (email OTP, `{{ .Token }}` in the Magic Link template) to the signed-in user for a profile password change. */
+/** Step 1 of a profile password change: emails a one-time code (email OTP, `{{ .Token }}` in the Magic Link template) to the signed-in user. */
 export async function sendPasswordChangeCode(): Promise<AuthState> {
   const supabase = await getAuthClient();
   if (!supabase) return { error: configurationMessage };
@@ -128,46 +135,65 @@ export async function sendPasswordChangeCode(): Promise<AuthState> {
 }
 
 /**
- * Profile password change: an ordinary session must prove the current password AND control of the mailbox.
- * Both proofs are checked by the app on a throwaway client (current password, then the emailed OTP via verifyOtp),
- * independent of session age; only then is updateUser called on the user's own session.
+ * Step 2: checks the emailed OTP on a throwaway client (verifyOtp), independent of session age.
+ * On success it sets an HMAC-signed, expiring marker bound to this user and auth session, then redirects to the change page.
  * GoTrue's own reauthentication nonce is not relied on: it is skipped for sessions younger than 24h
- * and whenever "Secure password change" is off, so it is not passed.
+ * and whenever "Secure password change" is off.
+ */
+export async function verifyPasswordChangeCode(_: AuthState, formData: FormData): Promise<AuthState> {
+  const code = String(formData.get('code') || '').trim();
+  if (!code) return { error: 'msg.auth.codeRequired' };
+  const supabase = await getAuthClient();
+  if (!supabase) return { error: configurationMessage };
+  const otpClient = createThrowawayClient();
+  try {
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError || !user?.email) return { error: 'msg.auth.sessionExpired' };
+    const sessionId = await currentSessionId(supabase);
+    if (!sessionId) return { error: 'msg.auth.sessionExpired' };
+    const { data: otp, error: otpError } = await otpClient.auth.verifyOtp({ email: user.email, token: code, type: 'email' });
+    if (otpError || !otp?.user || otp.user.id !== user.id) return { error: otpError?.status === 429 ? 'msg.auth.rateLimited' : 'msg.auth.codeInvalid' };
+    const marker = createPasswordChangeMarker(user.id, sessionId);
+    if (!marker) return { error: configurationMessage };
+    (await cookies()).set(PASSWORD_CHANGE_COOKIE, marker, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: PASSWORD_CHANGE_MAX_AGE_SECONDS, secure: process.env.NODE_ENV === 'production' });
+  } catch { return { error: 'msg.auth.passwordNetworkFailed' }; }
+  // verifyOtp created a real server session on the throwaway client; end it.
+  finally { await discard(otpClient); }
+  // Redirect outside try/catch: redirect() throws by design.
+  redirect(PASSWORD_CHANGE_PATH as Route);
+}
+
+/**
+ * Step 3, on the change page: needs the marker from step 2 (proof of mailbox control for this session)
+ * AND the current password, checked on a throwaway client. Only then is updateUser called on the user's own session.
  */
 export async function changePassword(_: AuthState, formData: FormData): Promise<AuthState> {
   const password = String(formData.get('password') || '');
   const currentPassword = String(formData.get('currentPassword') || '');
-  const code = String(formData.get('code') || '').trim();
   if (password.length < 8) return { error: 'msg.auth.passwordTooShort' };
   if (!currentPassword) return { error: 'msg.auth.currentPasswordWrong' };
-  if (!code) return { error: 'msg.auth.codeRequired' };
   const supabase = await getAuthClient();
   if (!supabase) return { error: configurationMessage };
-  const clients: Array<ReturnType<typeof createThrowawayClient>> = [];
+  const passwordClient = createThrowawayClient();
   try {
+    const store = await cookies();
     const { data: { user }, error: userError } = await supabase.auth.getUser();
     if (userError || !user?.email) return { error: 'msg.auth.sessionExpired' };
-    // Separate clients: verifyOtp would replace the password-check session on a shared client and leave it alive.
-    const passwordClient = createThrowawayClient();
-    clients.push(passwordClient);
+    const sessionId = await currentSessionId(supabase);
+    if (!verifyPasswordChangeMarker(store.get(PASSWORD_CHANGE_COOKIE)?.value, user.id, sessionId)) return { error: 'msg.auth.changeSessionExpired' };
     const { error: verifyError } = await passwordClient.auth.signInWithPassword({ email: user.email, password: currentPassword });
-    clients.splice(0);
-    await discard(passwordClient);
     if (verifyError) return { error: verifyError.status === 429 ? 'msg.auth.rateLimited' : 'msg.auth.currentPasswordWrong' };
-    const otpClient = createThrowawayClient();
-    clients.push(otpClient);
-    const { data: otp, error: otpError } = await otpClient.auth.verifyOtp({ email: user.email, token: code, type: 'email' });
-    if (otpError || !otp?.user || otp.user.id !== user.id) return { error: otpError?.status === 429 ? 'msg.auth.rateLimited' : 'msg.auth.codeInvalid' };
     const { error } = await supabase.auth.updateUser({ password });
     if (error) return { error: 'msg.auth.passwordFailed' };
+    store.delete(PASSWORD_CHANGE_COOKIE);
     return { success: 'msg.auth.passwordUpdated' };
   } catch { return { error: 'msg.auth.passwordNetworkFailed' }; }
-  finally { for (const client of clients) await discard(client); }
+  finally { await discard(passwordClient); }
 }
 
 export async function logout() {
   const supabase = await getAuthClient();
-  try { (await cookies()).delete(RECOVERY_COOKIE); } catch { /* cookie store unavailable: marker expires on its own */ }
+  try { const store = await cookies(); store.delete(RECOVERY_COOKIE); store.delete(PASSWORD_CHANGE_COOKIE); } catch { /* cookie store unavailable: marker expires on its own */ }
   if (supabase) await supabase.auth.signOut();
   revalidatePath('/', 'layout');
   redirect('/login');
