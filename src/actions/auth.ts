@@ -122,12 +122,17 @@ async function currentSessionId(supabase: SessionClient): Promise<string | undef
 }
 
 /**
- * After a successful password update: end this session and send the user to the login page with a notice.
+ * After a successful password update: end all sessions of the user on all devices and send them to the login page with a notice.
  * Without the sign-out, the proxy would send a signed-in user from /login back into the app.
  * Redirect outside any try/catch: redirect() throws by design.
  */
 async function signInAgainWithNewPassword(supabase: SessionClient): Promise<never> {
-  try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* best effort: the cookies stay, the password is already changed */ }
+  // scope 'global' ends every session of this user (other devices too). If that call fails, still end this one.
+  let signedOutEverywhere = false;
+  try { signedOutEverywhere = !(await supabase.auth.signOut({ scope: 'global' })).error; } catch { /* fall back below */ }
+  if (!signedOutEverywhere) {
+    try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* best effort: the password is already changed */ }
+  }
   revalidatePath('/', 'layout');
   redirect('/login?password=updated' as Route);
 }

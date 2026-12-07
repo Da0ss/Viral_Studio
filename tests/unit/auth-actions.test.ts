@@ -245,8 +245,9 @@ describe('password change requires reauthentication (B6)', () => {
     await expect(updatePassword({}, pw('new-safe-pass'))).rejects.toThrow('NEXT_REDIRECT:/login?password=updated');
     expect(mocks.update).toHaveBeenCalledWith({ password: 'new-safe-pass' });
     expect(mocks.cookieDelete).toHaveBeenCalledWith('pw_recovery');
-    // Ends this session so /login is not bounced back into the app.
-    expect(mocks.signOut).toHaveBeenCalledWith({ scope: 'local' });
+    // Ends every session of the user (all devices), so /login is not bounced back into the app.
+    expect(mocks.signOut).toHaveBeenCalledWith({ scope: 'global' });
+    expect(mocks.signOut).toHaveBeenCalledTimes(1);
     expect(mocks.revalidate).toHaveBeenCalledWith('/', 'layout');
   });
 
@@ -340,12 +341,22 @@ describe('password change requires reauthentication (B6)', () => {
 
     it('verifies the current password on a throwaway client, updates the user session and consumes the marker', async () => {
       await expect(changePassword({}, change('new-safe-pass', 'old-safe-pass'))).rejects.toThrow('NEXT_REDIRECT:/login?password=updated');
-      expect(mocks.signOut).toHaveBeenCalledWith({ scope: 'local' });
+      expect(mocks.signOut).toHaveBeenCalledWith({ scope: 'global' });
+      expect(mocks.signOut).toHaveBeenCalledTimes(1);
       expect(mocks.verifierSignIn).toHaveBeenCalledWith({ email: 'owner@example.invalid', password: 'old-safe-pass' });
       expect(mocks.signIn).not.toHaveBeenCalled(); // never sign in through the session client
       expect(mocks.update).toHaveBeenCalledWith({ password: 'new-safe-pass' });
       expect(mocks.cookieDelete).toHaveBeenCalledWith('pw_change');
       expect(mocks.verifierSignOut).toHaveBeenCalledWith({ scope: 'local' });
+    });
+
+    it.each([
+      ['returns an error', () => mocks.signOut.mockResolvedValueOnce({ error: { message: 'x', status: 500 } })],
+      ['throws', () => mocks.signOut.mockRejectedValueOnce(new Error('network'))],
+    ])('still ends this session and redirects when the global sign-out %s', async (_label, arrange) => {
+      arrange();
+      await expect(changePassword({}, change('new-safe-pass', 'old-safe-pass'))).rejects.toThrow('NEXT_REDIRECT:/login?password=updated');
+      expect(mocks.signOut.mock.calls).toEqual([[{ scope: 'global' }], [{ scope: 'local' }]]);
     });
 
     it('signs out locally and keeps the marker when updateUser fails, and hides transport details', async () => {
