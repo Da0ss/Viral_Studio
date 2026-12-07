@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   getUser: vi.fn(),
+  getClaims: vi.fn(),
   redirect: vi.fn((path: string) => { throw new Error(`REDIRECT ${path}`); }),
   revalidatePath: vi.fn(),
 }));
@@ -10,7 +11,7 @@ vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect }));
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc: mocks.rpc }) }));
-vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: mocks.getUser } }) }));
+vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: mocks.getUser, getClaims: mocks.getClaims } }) }));
 
 import { approveKaspiRequest, rejectKaspiRequest, undoKaspiDecision } from '@/actions/billing';
 import { billingNoticePath, parseBillingNotice } from '@/lib/billing-notice';
@@ -46,6 +47,7 @@ describe('operator decisions', () => {
     process.env.BILLING_ADMIN_USER_IDS = adminId;
     process.env.BILLING_ADMIN_EMAILS = 'admin@example.test';
     mocks.getUser.mockResolvedValue({ data: { user: { id: adminId, email: 'admin@example.test', email_confirmed_at: '2026-12-01T00:00:00Z' } }, error: null });
+    mocks.getClaims.mockResolvedValue({ data: { claims: { sub: adminId, aal: 'aal2' } }, error: null });
     mocks.rpc.mockResolvedValue({ data: [], error: null });
   });
 
@@ -60,6 +62,20 @@ describe('operator decisions', () => {
     expect(await redirectedTo(approveKaspiRequest(form()))).toBe('/admin/billing');
     expect(await redirectedTo(rejectKaspiRequest(form()))).toBe('/admin/billing');
     expect(await redirectedTo(undoKaspiDecision(form()))).toBe('/admin/billing');
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('makes no RPC call without a TOTP-verified (aal2) session', async () => {
+    for (const result of [
+      { data: { claims: { sub: adminId, aal: 'aal1' } }, error: null },
+      { data: null, error: { message: 'bad jwt' } },
+      { data: { claims: { sub: 'someone-else', aal: 'aal2' } }, error: null },
+    ]) {
+      mocks.getClaims.mockResolvedValue(result);
+      expect(await redirectedTo(approveKaspiRequest(form()))).toBe('/admin/billing');
+      expect(await redirectedTo(rejectKaspiRequest(form()))).toBe('/admin/billing');
+      expect(await redirectedTo(undoKaspiDecision(form()))).toBe('/admin/billing');
+    }
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
