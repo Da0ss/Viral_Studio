@@ -9,7 +9,7 @@ import { getBillingAdminAccess } from '@/lib/billing-admin-auth';
 export type MessageActionState = { error?: string; ok?: boolean };
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-export const maxMessageLength = 2000;
+const maxMessageLength = 2000;
 
 // Database refusals of billing_add_user_message, by SQLSTATE.
 const userErrors: Record<string, string> = {
