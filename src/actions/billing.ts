@@ -104,8 +104,10 @@ async function operatorDecision(form: FormData, rpc: OperatorRpc, done: BillingN
     const { error } = await createAdminClient({ requestTimeoutMs: 8_000 }).rpc(rpc, { target_request: id, operator });
     if (error) {
       console.error('[billing] operator decision failed', { rpc, code: error.code });
+      // P0429: this operator ran too many decisions in the last minute (limit enforced in the database).
+      if (error.code === 'P0429') notice = 'rateLimited';
       // P0001/P0002: the database refused this decision (state changed, card active, too old).
-      if (rpc === 'billing_undo_manual_decision' && (error.code === 'P0001' || error.code === 'P0002')) notice = 'undoBlocked';
+      else if (rpc === 'billing_undo_manual_decision' && (error.code === 'P0001' || error.code === 'P0002')) notice = 'undoBlocked';
       else if (rpc === 'billing_approve_manual_request' && error.message === 'User has an active card subscription') notice = 'cardActive';
       else notice = 'failed';
     }

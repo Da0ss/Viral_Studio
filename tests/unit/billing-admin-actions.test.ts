@@ -94,6 +94,14 @@ describe('operator decisions', () => {
     expect(await redirectedTo(rejectKaspiRequest(form()))).toBe('/admin/billing?notice=failed&ref=VS-1A2B3C');
   });
 
+  it('reports the database rate limit for every kind of decision', async () => {
+    for (const run of [approveKaspiRequest, rejectKaspiRequest, undoKaspiDecision]) {
+      mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: 'P0429', message: 'Operator rate limit exceeded' } });
+      expect(await redirectedTo(run(form()))).toBe('/admin/billing?notice=rateLimited&ref=VS-1A2B3C');
+    }
+    expect(parseBillingNotice({ notice: 'rateLimited', ref: 'VS-1A2B3C' })).toEqual({ kind: 'rateLimited', reference: 'VS-1A2B3C' });
+  });
+
   it('does nothing for a non-admin or a malformed form', async () => {
     mocks.getUser.mockResolvedValue({ data: { user: { id: 'u2', email: 'someone@example.test' } }, error: null });
     expect(await redirectedTo(approveKaspiRequest(form()))).toBe('/admin/billing');

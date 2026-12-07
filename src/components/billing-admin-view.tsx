@@ -42,6 +42,7 @@ export function BillingAdminView({ t, locale, requests, decisions, error, recent
     : notice.kind === 'undone' ? t('admin.billing.undone', { reference: notice.reference })
     : notice.kind === 'undoBlocked' ? t('msg.billing.undoBlocked', { reference: notice.reference })
     : notice.kind === 'cardActive' ? t('msg.billing.cardActive', { reference: notice.reference })
+    : notice.kind === 'rateLimited' ? t('msg.billing.rateLimited', { reference: notice.reference })
     : t('msg.billing.decisionFailed', { reference: notice.reference });
   const noticeOk = notice && ['approved', 'rejected', 'undone'].includes(notice.kind);
   const noticeUndo = notice && (notice.kind === 'approved' || notice.kind === 'rejected') && noticeDecision?.can_undo ? noticeDecision : null;
