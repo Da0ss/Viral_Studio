@@ -10,7 +10,7 @@ import { BillingAdminView, type Decision, type SubscriptionConflict, type Pendin
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Kaspi', robots: { index: false, follow: false } };
 
-// Operator page for confirming Kaspi transfers. Hidden (404) for everyone not in BILLING_ADMIN_EMAILS.
+// Operator page for confirming Kaspi transfers. Hidden (404) for everyone not in BILLING_ADMIN_USER_IDS and BILLING_ADMIN_EMAILS.
 export default async function BillingAdminPage({ searchParams }: { searchParams: Promise<{ notice?: string | string[]; ref?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user || !isBillingAdmin(user)) notFound();
