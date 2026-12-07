@@ -67,7 +67,7 @@ export function KaspiInstructions({ reference, requestId, amountKzt, url, openQr
 const receiptAccept = 'image/jpeg,image/png,image/webp,application/pdf';
 
 /** Step 2 of a Kaspi payment: the user uploads the transfer receipt so the operator can find the payment. */
-function ReceiptForm({ requestId }: { requestId: string }) {
+export function ReceiptForm({ requestId }: { requestId: string }) {
   const { t, tm } = useI18n();
   const [state, action, pending] = useActionState<ReceiptActionState, FormData>(uploadKaspiReceipt, {});
   const error = state.error ? tm(isMessageKey(state.error) ? state.error : 'msg.billing.receiptFailed') : null;

@@ -115,3 +115,46 @@ describe('operator decisions', () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });
+
+describe('rejection reason', () => {
+  const reasonForm = (reason: string) => { const data = form(); data.set('reason', reason); return data; };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    process.env.BILLING_ADMIN_USER_IDS = adminId;
+    process.env.BILLING_ADMIN_EMAILS = 'admin@example.test';
+    mocks.getUser.mockResolvedValue({ data: { user: { id: adminId, email: 'admin@example.test', email_confirmed_at: '2026-12-01T00:00:00Z' } }, error: null });
+    mocks.getClaims.mockResolvedValue({ data: { claims: { sub: adminId, aal: 'aal2' } }, error: null });
+    mocks.rpc.mockResolvedValue({ data: true, error: null });
+  });
+
+  it('stores a given reason as an operator message after the rejection succeeded', async () => {
+    expect(await redirectedTo(rejectKaspiRequest(reasonForm('  Wrong amount  ')))).toBe('/admin/billing?notice=rejected&ref=VS-1A2B3C');
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(['billing_reject_manual_request', 'billing_add_operator_message']);
+    expect(mocks.rpc).toHaveBeenLastCalledWith('billing_add_operator_message', { target_request: requestId, operator: 'admin@example.test', body: 'Wrong amount', ask_info: false });
+  });
+
+  it('sends no message without a reason, when the rejection failed, or when nothing was rejected', async () => {
+    await redirectedTo(rejectKaspiRequest(reasonForm('  ')));
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    mocks.rpc.mockClear();
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: 'P0429' } });
+    expect(await redirectedTo(rejectKaspiRequest(reasonForm('why')))).toBe('/admin/billing?notice=rateLimited&ref=VS-1A2B3C');
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    mocks.rpc.mockClear();
+    mocks.rpc.mockResolvedValue({ data: false, error: null });
+    await redirectedTo(rejectKaspiRequest(reasonForm('why')));
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a reason over 500 characters before any database call', async () => {
+    expect(await redirectedTo(rejectKaspiRequest(reasonForm('x'.repeat(501))))).toBe('/admin/billing?notice=reasonTooLong&ref=VS-1A2B3C');
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('ignores a reason on approve', async () => {
+    const data = reasonForm('hello');
+    await redirectedTo(approveKaspiRequest(data));
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
+});

@@ -9,7 +9,7 @@ import { getSiteUrl } from '@/lib/site';
 import { getBillingStatus, getKaspiPayUrl } from '@/lib/billing';
 import { getBillingAdminAccess } from '@/lib/billing-admin-auth';
 import { isPaidPlan } from '@/lib/billing-plans';
-import { billingNoticePath, isKaspiReference, type BillingNoticeKind } from '@/lib/billing-notice';
+import { billingNoticePath, isKaspiReference, maxRejectReasonLength, type BillingNoticeKind } from '@/lib/billing-notice';
 import { createCheckoutSession, isStripeConfigured, setSubscriptionCancelAtPeriodEnd, subscriptionToApplyArgs } from '@/lib/stripe';
 
 export type BillingActionState = { error?: string; url?: string; reference?: string; requestId?: string; amountKzt?: number; ok?: boolean };
@@ -99,9 +99,19 @@ async function operatorDecision(form: FormData, rpc: OperatorRpc, done: BillingN
   const reference = String(form.get('reference') ?? '');
   const operator = await requireAdmin();
   if (!operator || !uuidPattern.test(id) || !isKaspiReference(reference)) redirect('/admin/billing');
+  // Optional rejection reason, stored as an operator message once the rejection is saved.
+  const reason = rpc === 'billing_reject_manual_request' ? String(form.get('reason') ?? '').trim() : '';
+  if (reason.length > maxRejectReasonLength) redirect(billingNoticePath('reasonTooLong', reference));
   let notice: BillingNoticeKind = done;
   try {
-    const { error } = await createAdminClient({ requestTimeoutMs: 8_000 }).rpc(rpc, { target_request: id, operator });
+    const admin = createAdminClient({ requestTimeoutMs: 8_000 });
+    const { data, error } = await admin.rpc(rpc, { target_request: id, operator });
+    // The reject RPC answers false when the request was no longer pending: nothing was rejected, so no reason is stored.
+    if (!error && reason && data !== false) {
+      // Not transactional with the rejection: if this fails the request stays rejected without the reason.
+      const { error: messageError } = await admin.rpc('billing_add_operator_message', { target_request: id, operator, body: reason, ask_info: false });
+      if (messageError) console.error('[billing] rejection reason failed', { code: messageError.code });
+    }
     if (error) {
       console.error('[billing] operator decision failed', { rpc, code: error.code });
       // P0429: this operator ran too many decisions in the last minute (limit enforced in the database).
@@ -117,6 +127,7 @@ async function operatorDecision(form: FormData, rpc: OperatorRpc, done: BillingN
   }
   revalidatePath('/admin/billing');
   revalidatePath('/pricing');
+  revalidatePath(`/billing/requests/${id}`);
   redirect(billingNoticePath(notice, reference));
 }
 

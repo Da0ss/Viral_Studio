@@ -43,6 +43,7 @@ function CurrentPlan({ status, locale, t }: { status: BillingStatus; locale: str
     <p className="plan-period">{period}</p>
     {status.source === 'stripe' && <RenewalToggle cancelAtPeriodEnd={status.cancelAtPeriodEnd} />}
     {status.pending && <KaspiInstructions reference={status.pending.reference} requestId={status.pending.id} amountKzt={status.pending.amountKzt} url={getKaspiPayUrl()} />}
+    {status.pending && <p><Link href="/billing/requests">{t('billing.requests.link')}</Link></p>}
   </section>;
 }
 
