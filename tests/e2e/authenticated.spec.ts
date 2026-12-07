@@ -352,8 +352,10 @@ test('two real Auth users create a project, share media/chat, and receive privat
     expect(verifyResponse.headers()['x-action-redirect']).toContain('/reset-password');
     await expect(owner).toHaveURL(/\/reset-password$/);
     await owner.getByLabel('Новый пароль').fill(updatedPassword);
-    await performOwnerAction('/reset-password', () => owner.getByRole('button', { name: 'Обновить пароль' }).click());
-    await expect(owner.getByRole('status')).toContainText('Пароль обновлён.', { timeout: 15_000 });
+    const updateResponse = await performOwnerAction('/reset-password', () => owner.getByRole('button', { name: 'Обновить пароль' }).click());
+    expect(updateResponse.headers()['x-action-redirect']).toContain('/login?password=updated');
+    await expect(owner).toHaveURL(/\/login\?password=updated$/);
+    await expect(owner.getByRole('status')).toContainText('Пароль обновлён. Войдите с новым паролем.', { timeout: 15_000 });
     const passwordProbe = createClient(url, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
       auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
     });

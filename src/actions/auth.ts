@@ -121,6 +121,17 @@ async function currentSessionId(supabase: SessionClient): Promise<string | undef
   return typeof data?.claims?.session_id === 'string' && data.claims.session_id ? data.claims.session_id : undefined;
 }
 
+/**
+ * After a successful password update: end this session and send the user to the login page with a notice.
+ * Without the sign-out, the proxy would send a signed-in user from /login back into the app.
+ * Redirect outside any try/catch: redirect() throws by design.
+ */
+async function signInAgainWithNewPassword(supabase: SessionClient): Promise<never> {
+  try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* best effort: the cookies stay, the password is already changed */ }
+  revalidatePath('/', 'layout');
+  redirect('/login?password=updated' as Route);
+}
+
 /** Password reset: only a session created by a verified reset code (or an older recovery link via /auth/callback) carries the marker and may skip the current password. */
 export async function updatePassword(_: AuthState, formData: FormData): Promise<AuthState> {
   const password = String(formData.get('password') || '');
@@ -137,8 +148,8 @@ export async function updatePassword(_: AuthState, formData: FormData): Promise<
     const { error } = await supabase.auth.updateUser({ password });
     if (error) return { error: 'msg.auth.passwordFailed' };
     store.delete(RECOVERY_COOKIE);
-    return { success: 'msg.auth.passwordUpdated' };
   } catch { return { error: 'msg.auth.passwordNetworkFailed' }; }
+  return signInAgainWithNewPassword(supabase);
 }
 
 /** Throwaway public-key client: its sign-ins never touch the user's cookies/session. */
@@ -217,9 +228,9 @@ export async function changePassword(_: AuthState, formData: FormData): Promise<
     const { error } = await supabase.auth.updateUser({ password });
     if (error) return { error: 'msg.auth.passwordFailed' };
     store.delete(PASSWORD_CHANGE_COOKIE);
-    return { success: 'msg.auth.passwordUpdated' };
   } catch { return { error: 'msg.auth.passwordNetworkFailed' }; }
   finally { await discard(passwordClient); }
+  return signInAgainWithNewPassword(supabase);
 }
 
 export async function logout() {

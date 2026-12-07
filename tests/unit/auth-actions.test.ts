@@ -117,7 +117,7 @@ describe('forgot password: verify the emailed code', () => {
     // The marker opens updatePassword for that session only.
     mocks.cookieGet.mockReturnValue({ value });
     mocks.getClaims.mockResolvedValue({ data: { claims: { sub: 'user', session_id: 'sess-r' } }, error: null });
-    expect(await updatePassword({}, (() => { const d = new FormData(); d.set('password', 'new-safe-pass'); return d; })())).toEqual({ success: 'msg.auth.passwordUpdated' });
+    await expect(updatePassword({}, (() => { const d = new FormData(); d.set('password', 'new-safe-pass'); return d; })())).rejects.toThrow('NEXT_REDIRECT:/login?password=updated');
   });
 
   it('refuses a wrong or expired code and maps rate limiting', async () => {
@@ -242,9 +242,12 @@ describe('password change requires reauthentication (B6)', () => {
   });
 
   it('updatePassword accepts a recovery session and consumes the recovery marker', async () => {
-    expect(await updatePassword({}, pw('new-safe-pass'))).toEqual({ success: 'msg.auth.passwordUpdated' });
+    await expect(updatePassword({}, pw('new-safe-pass'))).rejects.toThrow('NEXT_REDIRECT:/login?password=updated');
     expect(mocks.update).toHaveBeenCalledWith({ password: 'new-safe-pass' });
     expect(mocks.cookieDelete).toHaveBeenCalledWith('pw_recovery');
+    // Ends this session so /login is not bounced back into the app.
+    expect(mocks.signOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(mocks.revalidate).toHaveBeenCalledWith('/', 'layout');
   });
 
   function codeForm(code?: string) {
@@ -336,7 +339,8 @@ describe('password change requires reauthentication (B6)', () => {
     });
 
     it('verifies the current password on a throwaway client, updates the user session and consumes the marker', async () => {
-      expect(await changePassword({}, change('new-safe-pass', 'old-safe-pass'))).toEqual({ success: 'msg.auth.passwordUpdated' });
+      await expect(changePassword({}, change('new-safe-pass', 'old-safe-pass'))).rejects.toThrow('NEXT_REDIRECT:/login?password=updated');
+      expect(mocks.signOut).toHaveBeenCalledWith({ scope: 'local' });
       expect(mocks.verifierSignIn).toHaveBeenCalledWith({ email: 'owner@example.invalid', password: 'old-safe-pass' });
       expect(mocks.signIn).not.toHaveBeenCalled(); // never sign in through the session client
       expect(mocks.update).toHaveBeenCalledWith({ password: 'new-safe-pass' });
@@ -348,6 +352,7 @@ describe('password change requires reauthentication (B6)', () => {
       mocks.update.mockResolvedValue({ error: { message: 'weak' } });
       expect(await changePassword({}, change('new-safe-pass', 'old-safe-pass'))).toEqual({ error: 'msg.auth.passwordFailed' });
       expect(mocks.cookieDelete).not.toHaveBeenCalled();
+      expect(mocks.signOut).not.toHaveBeenCalled();
       expect(mocks.verifierSignOut).toHaveBeenCalledWith({ scope: 'local' });
       mocks.verifierSignOut.mockRejectedValue(new Error('network'));
       mocks.verifierSignIn.mockRejectedValue(new Error('private provider credential'));
