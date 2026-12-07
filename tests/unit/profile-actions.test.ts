@@ -26,7 +26,7 @@ describe('profile action persistence boundaries', () => {
     if (failure === 'returned') client.storage.createSignedUrl.mockResolvedValue({ data: null, error: { message: 'private detail' } });
     else client.storage.createSignedUrl.mockRejectedValue(new Error('private detail'));
     const form = new FormData();
-    form.set('avatar', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'avatar.png', { type: 'image/png' }));
+    form.set('avatar', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'avatar.png', { type: 'image/png' }));
     const result = await uploadAvatar(form);
     expect(result).toMatchObject({ status: 'uploaded', signedUrl: null, avatarPath: client.storage.upload.mock.calls[0][0] });
     expect(JSON.stringify(result)).not.toContain('private detail');
@@ -37,7 +37,7 @@ describe('profile action persistence boundaries', () => {
     client.read.maybeSingle.mockResolvedValue({ data: { avatar_path: 'avatars/user/old.png' }, error: null });
     client.storage.remove.mockRejectedValue(new Error('private detail'));
     const form = new FormData();
-    form.set('avatar', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'avatar.png', { type: 'image/png' }));
+    form.set('avatar', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'avatar.png', { type: 'image/png' }));
     expect(await uploadAvatar(form)).toMatchObject({ status: 'uploaded', warning: expect.stringContaining('msg.profile.oldAvatarNotDeleted') });
   });
   it('never writes a stale avatar path during ordinary profile save', async () => {
@@ -62,7 +62,7 @@ describe('profile action persistence boundaries', () => {
   it('returns an error instead of throwing when the auth lookup fails in uploadAvatar', async () => {
     const client = setup({ getUserThrows: true });
     const form = new FormData();
-    form.set('avatar', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'avatar.png', { type: 'image/png' }));
+    form.set('avatar', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'avatar.png', { type: 'image/png' }));
     const result = await uploadAvatar(form);
     expect(result).toEqual({ status: 'error', message: 'msg.profile.saveFailed' });
     expect(JSON.stringify(result)).not.toContain('private detail');
@@ -77,7 +77,7 @@ describe('profile action persistence boundaries', () => {
   it('removes the newly uploaded object if the avatar compare-and-set loses', async () => {
     const client = setup({ updated: false });
     const form = new FormData();
-    form.set('avatar', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'avatar.png', { type: 'image/png' }));
+    form.set('avatar', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'avatar.png', { type: 'image/png' }));
     expect(await uploadAvatar(form)).toHaveProperty('status', 'error');
     expect(client.query.is).toHaveBeenCalledWith('avatar_path', null);
     const uploadedPath = client.storage.upload.mock.calls[0][0];
@@ -89,7 +89,7 @@ describe('profile action persistence boundaries', () => {
     const client = setup();
     client.query.maybeSingle.mockRejectedValue(new Error('private detail'));
     const form = new FormData();
-    form.set('avatar', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'avatar.png', { type: 'image/png' }));
+    form.set('avatar', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'avatar.png', { type: 'image/png' }));
     const result = await uploadAvatar(form);
     expect(result).toEqual({ status: 'error', message: 'msg.profile.saveFailed' });
     expect(JSON.stringify(result)).not.toContain('private detail');
@@ -103,7 +103,7 @@ describe('profile action persistence boundaries', () => {
     client.query.maybeSingle.mockRejectedValue(new Error('private detail'));
     client.storage.remove.mockRejectedValue(new Error('private detail'));
     const form = new FormData();
-    form.set('avatar', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'avatar.png', { type: 'image/png' }));
+    form.set('avatar', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'avatar.png', { type: 'image/png' }));
     const result = await uploadAvatar(form);
     expect(result).toEqual({ status: 'error', message: 'msg.profile.saveFailed' });
     expect(JSON.stringify(result)).not.toContain('private detail');

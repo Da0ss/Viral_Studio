@@ -1,22 +1,12 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { hasMediaSignature, safeMediaFilename, type MediaMime } from '@/lib/media-file';
 import { createClient } from '@/lib/supabase/server';
 import { profileSchema, type ProfileActionResult, type ProfileValues } from '@/types/profile';
 
-const avatarMimeTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const avatarMimeTypes = new Set<string>(['image/jpeg', 'image/png', 'image/webp']);
 const maxAvatarBytes = 5 * 1024 * 1024;
-
-function avatarExtension(mimeType: string) { return mimeType === 'image/jpeg' ? 'jpg' : mimeType === 'image/png' ? 'png' : 'webp'; }
-function safeFileStem(fileName: string) {
-  const stem = fileName.normalize('NFKD').replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase();
-  return stem.slice(0, 80) || 'avatar';
-}
-function isImageSignature(bytes: Uint8Array, mimeType: string) {
-  if (mimeType === 'image/jpeg') return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  if (mimeType === 'image/png') return bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
-  return bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
-}
 
 export type AvatarUploadResult =
   | { status: 'uploaded'; avatarPath: string; signedUrl: string | null; warning?: string }
@@ -28,7 +18,7 @@ export async function uploadAvatar(formData: FormData): Promise<AvatarUploadResu
   if (!avatarMimeTypes.has(file.type)) return { status: 'error', message: 'msg.profile.avatarType' };
   if (file.size > maxAvatarBytes) return { status: 'error', message: 'msg.profile.avatarTooLarge' };
   const fileBytes = new Uint8Array(await file.arrayBuffer());
-  if (!isImageSignature(fileBytes, file.type)) return { status: 'error', message: 'msg.profile.imageSignatureMismatch' };
+  if (!hasMediaSignature(fileBytes, file.type as MediaMime)) return { status: 'error', message: 'msg.profile.imageSignatureMismatch' };
 
   let supabase: Awaited<ReturnType<typeof createClient>>;
   let path: string;
@@ -41,7 +31,7 @@ export async function uploadAvatar(formData: FormData): Promise<AvatarUploadResu
     if (profileError || !profile) return { status: 'error', message: 'msg.profile.saveProfileFirst' };
     oldPath = profile.avatar_path;
 
-    path = `avatars/${user.id}/${crypto.randomUUID()}-${safeFileStem(file.name)}.${avatarExtension(file.type)}`;
+    path = `avatars/${user.id}/${crypto.randomUUID()}-${safeMediaFilename(file.name, file.type as MediaMime)}`;
     const { error: uploadError } = await supabase.storage.from('avatars').upload(path, fileBytes, { contentType: file.type, upsert: false });
     if (uploadError) return { status: 'error', message: 'msg.profile.avatarUploadFailed' };
 
