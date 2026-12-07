@@ -7,12 +7,13 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getAppUrl } from '@/lib/supabase/config';
 import { getSiteUrl } from '@/lib/site';
 import { getBillingStatus, getKaspiPayUrl } from '@/lib/billing';
+import { sendRequestEmailNow } from '@/lib/billing-email-adapter';
 import { getBillingAdminAccess } from '@/lib/billing-admin-auth';
 import { isPaidPlan } from '@/lib/billing-plans';
-import { billingNoticePath, isKaspiReference, type BillingNoticeKind } from '@/lib/billing-notice';
+import { billingNoticePath, isKaspiReference, maxRejectReasonLength, type BillingNoticeKind } from '@/lib/billing-notice';
 import { createCheckoutSession, isStripeConfigured, setSubscriptionCancelAtPeriodEnd, subscriptionToApplyArgs } from '@/lib/stripe';
 
-export type BillingActionState = { error?: string; url?: string; reference?: string; amountKzt?: number; ok?: boolean };
+export type BillingActionState = { error?: string; url?: string; reference?: string; requestId?: string; amountKzt?: number; ok?: boolean };
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -55,7 +56,7 @@ export async function requestKaspiPayment(plan: string): Promise<BillingActionSt
     const row = Array.isArray(data) ? data[0] : data;
     if (error || !row?.reference) return { error: 'msg.billing.kaspiFailed' };
     revalidatePath('/pricing');
-    return { reference: String(row.reference), amountKzt: Number(row.amount_kzt), url: getKaspiPayUrl() ?? undefined };
+    return { reference: String(row.reference), requestId: row.id ? String(row.id) : undefined, amountKzt: Number(row.amount_kzt), url: getKaspiPayUrl() ?? undefined };
   } catch {
     return { error: 'msg.billing.kaspiFailed' };
   }
@@ -99,9 +100,19 @@ async function operatorDecision(form: FormData, rpc: OperatorRpc, done: BillingN
   const reference = String(form.get('reference') ?? '');
   const operator = await requireAdmin();
   if (!operator || !uuidPattern.test(id) || !isKaspiReference(reference)) redirect('/admin/billing');
+  // Optional rejection reason: the database stores it with the decision and shows it to the user.
+  const reason = rpc === 'billing_reject_manual_request' ? String(form.get('reason') ?? '').trim() : '';
+  if (reason.length > maxRejectReasonLength) redirect(billingNoticePath('reasonTooLong', reference));
   let notice: BillingNoticeKind = done;
   try {
-    const { error } = await createAdminClient({ requestTimeoutMs: 8_000 }).rpc(rpc, { target_request: id, operator });
+    const admin = createAdminClient({ requestTimeoutMs: 8_000 });
+    const args = rpc === 'billing_reject_manual_request' ? { target_request: id, operator, reason: reason || null } : { target_request: id, operator };
+    const { data, error } = await admin.rpc(rpc, args);
+    // The reject RPC answers false when the request was no longer pending: nothing was decided, so no email.
+    if (!error && rpc !== 'billing_undo_manual_decision' && data !== false) {
+      // Best effort: the decision is saved and the worker retries a pending email, so this never fails the action.
+      try { await sendRequestEmailNow(id); } catch { console.error('[billing] immediate email failed'); }
+    }
     if (error) {
       console.error('[billing] operator decision failed', { rpc, code: error.code });
       // P0429: this operator ran too many decisions in the last minute (limit enforced in the database).
@@ -117,6 +128,7 @@ async function operatorDecision(form: FormData, rpc: OperatorRpc, done: BillingN
   }
   revalidatePath('/admin/billing');
   revalidatePath('/pricing');
+  revalidatePath(`/billing/requests/${id}`);
   redirect(billingNoticePath(notice, reference));
 }
 

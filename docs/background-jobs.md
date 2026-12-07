@@ -200,3 +200,50 @@ jobs for models disabled in the catalog are closed without charge. When claim ro
 lack provider/model (migration not yet applied), the worker falls back to the legacy
 provider/model path. Rollout order is in
 [production-readiness.md](production-readiness.md#generation-rollout-order-2026-11-17-not-started).
+
+## Billing decision emails (2026-12-08)
+
+When an operator approves or rejects a Kaspi request, the database (in the same transaction) writes a chat
+message and an in-app notification in the user's language and queues one email in
+`private.billing_email_outbox` (only when the user has a confirmed email). Undo cancels the request's pending
+emails and writes a message and notification, no email.
+
+The `billing_email` queue of `GET /api/internal/workers` sends the due rows through the Resend HTTP API
+(`POST https://api.resend.com/emails`, `Idempotency-Key: billing-email-<id>`). It is enabled only when
+`BILLING_EMAIL_ENABLED=true` and `RESEND_API_KEY` and `BILLING_EMAIL_FROM` are set. The decision server action
+also tries to send its own email once right away (5 second timeout, best effort); both paths claim rows through
+`billing_email_claim` / `billing_email_claim_by_request` with a lease, so one row is never sent by both at once.
+A failed send is retried after 1, 5, 15, 60 and then 240 minutes; after 8 attempts the row becomes `failed`
+(`last_error` holds a short code such as `http_422` or `timeout`, never the address or the provider message).
+If the queue is disabled, rows stay `pending` and are sent once it is enabled.
+
+| Variable | Purpose |
+| --- | --- |
+| `BILLING_EMAIL_ENABLED` | `true` turns the queue and the immediate send on. |
+| `RESEND_API_KEY` | Server-only Resend key. Create a separate key with "Sending access"; do not reuse the SMTP credentials configured for Supabase Auth emails. |
+| `BILLING_EMAIL_FROM` | From address on a Resend-verified domain, e.g. `VIRAL Studio <billing@poplab.website>`. |
+
+## Billing receipt retention (2026-12-08)
+
+Kaspi receipts hold personal data (payer name, part of a phone number), so they are deleted 90 days after the
+request was approved or rejected. Pending requests keep their receipts. The `billing_receipt_cleanup` queue of
+`GET /api/internal/workers` is enabled only with `BILLING_RECEIPT_CLEANUP_ENABLED=true` (and needs the usual
+service role key). One run does, in order:
+
+1. `billing_receipt_claim` hands out up to 20 receipt messages to purge with a 5 minute lease (columns
+   `purge_lease_*` on `private.billing_request_messages`). The worker removes the objects from the private
+   `billing-receipts` bucket in one call (a missing object counts as success) and calls `billing_receipt_finish`
+   per message. Success clears `attachment_path/mime/size` and sets `attachment_purged_at`; the message row and its
+   text stay. Failure (`storage_failed`) releases the lease and retries after 5 minutes doubling, at most 24 hours.
+2. `billing_email_prune` deletes up to 500 `sent`/`cancelled`/`failed` rows of `private.billing_email_outbox`
+   older than 90 days.
+3. `billing_receipt_orphans` lists up to 100 objects of the bucket older than 1 day that no message references
+   (an upload whose database call failed, see `src/actions/billing-receipts.ts`); the worker removes them.
+
+The admin and user pages show "Receipt deleted after 90 days" for a purged receipt and no link; the admin receipt
+route answers 404. Logs carry counts and codes only (no paths, user ids or addresses). A storage error on orphans
+makes the queue report a failure (HTTP 503 from the worker route); receipts that failed are retried by backoff.
+
+| Variable | Purpose |
+| --- | --- |
+| `BILLING_RECEIPT_CLEANUP_ENABLED` | `true` turns the queue on. Without it, receipts are kept indefinitely. |

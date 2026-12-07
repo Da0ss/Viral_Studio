@@ -1,5 +1,5 @@
 export type ScheduledWorkerQueue = {
-  name: 'media_cleanup' | 'media_upload_reconcile' | 'generation';
+  name: 'media_cleanup' | 'media_upload_reconcile' | 'generation' | 'billing_email' | 'billing_receipt_cleanup';
   /** Conservative admission reserve for one claim plus its work. */
   reserveMs: number;
   runOne: (deadlineAt: number) => Promise<unknown>;

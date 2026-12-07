@@ -7,15 +7,16 @@ import { useEffect, useRef, useState } from 'react';
 import { logout } from '@/actions/auth';
 import type { StudioRoute } from '@/types/studio';
 import { useI18n } from '@/components/locale-provider';
+import { BillingInboxLink } from '@/components/billing-inbox-link';
 
 const navigation: Array<{ href: StudioRoute; key: 'nav.create' | 'nav.projects' | 'nav.team' | 'nav.media' | 'nav.pricing' }> = [
   { href: '/create', key: 'nav.create' }, { href: '/projects', key: 'nav.projects' },
   { href: '/team', key: 'nav.team' }, { href: '/media', key: 'nav.media' }, { href: '/pricing', key: 'nav.pricing' },
 ];
 
-interface HeaderProps { user: { email?: string | null; name?: string } | null; }
+interface HeaderProps { user: { email?: string | null; name?: string } | null; billingAdmin?: boolean; }
 
-export function Header({ user }: HeaderProps) {
+export function Header({ user, billingAdmin = false }: HeaderProps) {
   const pathname = usePathname();
   const { t } = useI18n();
   const [isMobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -41,6 +42,7 @@ export function Header({ user }: HeaderProps) {
       </nav>
       <div className="account">
         <Link className="icon-button" href="/projects" aria-label={t('nav.search')}><i className="icon ph ph-magnifying-glass" /></Link>
+        {user && billingAdmin && <BillingInboxLink />}
         {user && <Link className="icon-button" href={'/notifications' as Route} aria-label={t('nav.notifications')}><i className="icon ph ph-bell" /></Link>}
         <span className="hairline" />
         {user ? <><Link href="/profile" className="avatar black" aria-label={t('nav.profile')}>{(user.name || user.email)?.charAt(0).toUpperCase() || t('nav.profileLabel').charAt(0)}</Link><Link className="person" href="/profile"><b>{user.name || user.email?.split('@')[0] || t('nav.profileLabel')}</b><small>{user.email || t('nav.authorized')}</small></Link><form action={logout}><button className="auth-logout" type="submit">{t('nav.logout')}</button></form></> : <Link className="auth-login" href="/login">{t('nav.login')}</Link>}
