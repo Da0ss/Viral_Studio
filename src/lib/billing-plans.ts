@@ -34,5 +34,5 @@ export interface BillingStatus {
   generationsUsed: number;
   subscriptionStatus: string | null;
   cancelAtPeriodEnd: boolean;
-  pending: { reference: string; plan: PaidPlanId; amountKzt: number } | null;
+  pending: { id: string | null; reference: string; plan: PaidPlanId; amountKzt: number } | null;
 }

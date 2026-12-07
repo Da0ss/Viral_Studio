@@ -26,3 +26,21 @@ it('closes the open mobile menu on Escape and returns focus to the toggle', () =
   expect(button.getAttribute('aria-expanded')).toBe('false');
   expect(document.activeElement).toBe(button);
 });
+
+it('shows no billing link and never polls for non-admins', () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  render(<LocaleProvider locale="en"><Header user={{ email: 'a@example.test' }} /></LocaleProvider>);
+  expect(screen.queryByRole('link', { name: /Kaspi payments/ })).toBeNull();
+  expect(fetchMock).not.toHaveBeenCalled();
+  vi.unstubAllGlobals();
+});
+
+it('shows the unread count for billing admins', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ count: 3 }), { status: 200 }));
+  vi.stubGlobal('fetch', fetchMock);
+  render(<LocaleProvider locale="en"><Header user={{ email: 'a@example.test' }} billingAdmin /></LocaleProvider>);
+  expect(await screen.findByRole('link', { name: 'Kaspi payments: 3 unread' })).toBeTruthy();
+  expect(fetchMock).toHaveBeenCalledWith('/admin/billing/unread', expect.objectContaining({ cache: 'no-store' }));
+  vi.unstubAllGlobals();
+});
