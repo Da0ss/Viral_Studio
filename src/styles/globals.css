@@ -182,3 +182,10 @@ dialog.kaspi-dialog { width: min(calc(100% - 24px), 420px); max-height: calc(100
 .create-model-cost { color: var(--muted); }
 .create-prompt-meter { color: var(--muted); margin-top: -14px; }
 .generation-detail-video { width: 100%; max-width: 760px; aspect-ratio: 16 / 9; background: #000; }
+.password-field { display: grid; gap: 8px; color: var(--muted); font-size: 13px; }
+.password-field__control { position: relative; display: flex; }
+.password-field__control input { flex: 1; min-width: 0; padding-right: 48px; }
+.password-toggle { position: absolute; top: 50%; right: 0; display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: transparent; color: var(--muted); font-size: 20px; cursor: pointer; transform: translateY(-50%); }
+.password-toggle:hover, .password-toggle:focus-visible { color: var(--ink); }
+.auth-form .text-button { justify-self: center; min-height: 44px; font-size: 14px; }
+.auth-form .text-button:disabled { opacity: .45; cursor: not-allowed; }

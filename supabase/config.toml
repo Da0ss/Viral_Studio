@@ -245,6 +245,12 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
+# Password change (profile) and password reset (forgot password) send this email and ask for the code.
+# The hosted project needs the same: Auth > Email Templates > Magic Link must contain {{ .Token }}.
+[auth.email.template.magic_link]
+subject = "Код подтверждения VIRAL / Studio"
+content_path = "./supabase/templates/magic_link.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"
