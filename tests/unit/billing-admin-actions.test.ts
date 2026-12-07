@@ -6,10 +6,12 @@ const mocks = vi.hoisted(() => ({
   getClaims: vi.fn(),
   redirect: vi.fn((path: string) => { throw new Error(`REDIRECT ${path}`); }),
   revalidatePath: vi.fn(),
+  sendNow: vi.fn(async () => undefined),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect }));
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidatePath }));
+vi.mock('@/lib/billing-email-adapter', () => ({ sendRequestEmailNow: mocks.sendNow }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc: mocks.rpc }) }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: mocks.getUser, getClaims: mocks.getClaims } }) }));
 
@@ -128,23 +130,15 @@ describe('rejection reason', () => {
     mocks.rpc.mockResolvedValue({ data: true, error: null });
   });
 
-  it('stores a given reason as an operator message after the rejection succeeded', async () => {
+  it('passes a trimmed reason to the reject RPC in one call', async () => {
     expect(await redirectedTo(rejectKaspiRequest(reasonForm('  Wrong amount  ')))).toBe('/admin/billing?notice=rejected&ref=VS-1A2B3C');
-    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(['billing_reject_manual_request', 'billing_add_operator_message']);
-    expect(mocks.rpc).toHaveBeenLastCalledWith('billing_add_operator_message', { target_request: requestId, operator: 'admin@example.test', body: 'Wrong amount', ask_info: false });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc).toHaveBeenCalledWith('billing_reject_manual_request', { target_request: requestId, operator: 'admin@example.test', reason: 'Wrong amount' });
   });
 
-  it('sends no message without a reason, when the rejection failed, or when nothing was rejected', async () => {
+  it('passes null without a reason', async () => {
     await redirectedTo(rejectKaspiRequest(reasonForm('  ')));
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
-    mocks.rpc.mockClear();
-    mocks.rpc.mockResolvedValue({ data: null, error: { code: 'P0429' } });
-    expect(await redirectedTo(rejectKaspiRequest(reasonForm('why')))).toBe('/admin/billing?notice=rateLimited&ref=VS-1A2B3C');
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
-    mocks.rpc.mockClear();
-    mocks.rpc.mockResolvedValue({ data: false, error: null });
-    await redirectedTo(rejectKaspiRequest(reasonForm('why')));
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc).toHaveBeenCalledWith('billing_reject_manual_request', { target_request: requestId, operator: 'admin@example.test', reason: null });
   });
 
   it('refuses a reason over 500 characters before any database call', async () => {
@@ -153,8 +147,43 @@ describe('rejection reason', () => {
   });
 
   it('ignores a reason on approve', async () => {
-    const data = reasonForm('hello');
-    await redirectedTo(approveKaspiRequest(data));
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    await redirectedTo(approveKaspiRequest(reasonForm('hello')));
+    expect(mocks.rpc).toHaveBeenCalledWith('billing_approve_manual_request', { target_request: requestId, operator: 'admin@example.test' });
+  });
+});
+
+describe('decision emails', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    process.env.BILLING_ADMIN_USER_IDS = adminId;
+    process.env.BILLING_ADMIN_EMAILS = 'admin@example.test';
+    mocks.getUser.mockResolvedValue({ data: { user: { id: adminId, email: 'admin@example.test', email_confirmed_at: '2026-12-01T00:00:00Z' } }, error: null });
+    mocks.getClaims.mockResolvedValue({ data: { claims: { sub: adminId, aal: 'aal2' } }, error: null });
+    mocks.rpc.mockResolvedValue({ data: [], error: null });
+    mocks.sendNow.mockResolvedValue(undefined);
+  });
+
+  it('tries to send the email right after an approval and a rejection', async () => {
+    await redirectedTo(approveKaspiRequest(form()));
+    mocks.rpc.mockResolvedValue({ data: true, error: null });
+    await redirectedTo(rejectKaspiRequest(form()));
+    expect(mocks.sendNow).toHaveBeenCalledTimes(2);
+    expect(mocks.sendNow).toHaveBeenCalledWith(requestId);
+  });
+
+  it('does not send for an undo, a failed decision or a reject that changed nothing', async () => {
+    await redirectedTo(undoKaspiDecision(form()));
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: '57014', message: 'timeout' } });
+    await redirectedTo(approveKaspiRequest(form()));
+    mocks.rpc.mockResolvedValue({ data: false, error: null });
+    await redirectedTo(rejectKaspiRequest(form()));
+    expect(mocks.sendNow).not.toHaveBeenCalled();
+  });
+
+  it('keeps the same notice when email sending throws', async () => {
+    mocks.sendNow.mockRejectedValue(new Error('resend down'));
+    expect(await redirectedTo(approveKaspiRequest(form()))).toBe('/admin/billing?notice=approved&ref=VS-1A2B3C');
+    expect(await redirectedTo(rejectKaspiRequest(form()))).toBe('/admin/billing?notice=rejected&ref=VS-1A2B3C');
   });
 });

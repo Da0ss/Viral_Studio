@@ -7,6 +7,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getAppUrl } from '@/lib/supabase/config';
 import { getSiteUrl } from '@/lib/site';
 import { getBillingStatus, getKaspiPayUrl } from '@/lib/billing';
+import { sendRequestEmailNow } from '@/lib/billing-email-adapter';
 import { getBillingAdminAccess } from '@/lib/billing-admin-auth';
 import { isPaidPlan } from '@/lib/billing-plans';
 import { billingNoticePath, isKaspiReference, maxRejectReasonLength, type BillingNoticeKind } from '@/lib/billing-notice';
@@ -99,18 +100,18 @@ async function operatorDecision(form: FormData, rpc: OperatorRpc, done: BillingN
   const reference = String(form.get('reference') ?? '');
   const operator = await requireAdmin();
   if (!operator || !uuidPattern.test(id) || !isKaspiReference(reference)) redirect('/admin/billing');
-  // Optional rejection reason, stored as an operator message once the rejection is saved.
+  // Optional rejection reason: the database stores it with the decision and shows it to the user.
   const reason = rpc === 'billing_reject_manual_request' ? String(form.get('reason') ?? '').trim() : '';
   if (reason.length > maxRejectReasonLength) redirect(billingNoticePath('reasonTooLong', reference));
   let notice: BillingNoticeKind = done;
   try {
     const admin = createAdminClient({ requestTimeoutMs: 8_000 });
-    const { data, error } = await admin.rpc(rpc, { target_request: id, operator });
-    // The reject RPC answers false when the request was no longer pending: nothing was rejected, so no reason is stored.
-    if (!error && reason && data !== false) {
-      // Not transactional with the rejection: if this fails the request stays rejected without the reason.
-      const { error: messageError } = await admin.rpc('billing_add_operator_message', { target_request: id, operator, body: reason, ask_info: false });
-      if (messageError) console.error('[billing] rejection reason failed', { code: messageError.code });
+    const args = rpc === 'billing_reject_manual_request' ? { target_request: id, operator, reason: reason || null } : { target_request: id, operator };
+    const { data, error } = await admin.rpc(rpc, args);
+    // The reject RPC answers false when the request was no longer pending: nothing was decided, so no email.
+    if (!error && rpc !== 'billing_undo_manual_decision' && data !== false) {
+      // Best effort: the decision is saved and the worker retries a pending email, so this never fails the action.
+      try { await sendRequestEmailNow(id); } catch { console.error('[billing] immediate email failed'); }
     }
     if (error) {
       console.error('[billing] operator decision failed', { rpc, code: error.code });

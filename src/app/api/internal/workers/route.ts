@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { authorizeScheduledWorker } from '@/lib/worker-authorization';
 import { runOneMediaCleanup } from '@/lib/media-cleanup-adapter';
 import { runOneMediaUploadReconcile } from '@/lib/media-upload-reconcile-adapter';
+import { runOneBillingEmail } from '@/lib/billing-email-adapter';
+import { isBillingEmailEnabled } from '@/lib/billing-email';
 import { runGenerationWorkerBatch } from '@/lib/generation-worker';
 import { drainScheduledWorkers, type ScheduledWorkerQueue } from '@/lib/scheduled-worker';
 
@@ -31,6 +33,9 @@ export async function GET(request: Request) {
   });
   if (process.env.GENERATION_ENABLED === 'true') enabledQueues.push({
     name: 'generation', reserveMs: 75_000, runOne: deadlineAt => runGenerationWorkerBatch(1, deadlineAt),
+  });
+  if (isBillingEmailEnabled()) enabledQueues.push({
+    name: 'billing_email', reserveMs: 25_000, runOne: runOneBillingEmail,
   });
   if (enabledQueues.length === 0) return respond({ error: 'Workers disabled' }, 503);
 

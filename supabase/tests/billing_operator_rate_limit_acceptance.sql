@@ -4,11 +4,11 @@ begin;
 do $$ begin
   if has_table_privilege('anon','private.billing_operator_actions','SELECT')
     or has_table_privilege('authenticated','private.billing_operator_actions','SELECT')
-    or has_function_privilege('anon','public.billing_reject_manual_request(uuid,text)','EXECUTE')
+    or has_function_privilege('anon','public.billing_reject_manual_request(uuid,text,text)','EXECUTE')
     or has_function_privilege('authenticated','public.billing_approve_manual_request(uuid,text)','EXECUTE')
     or has_function_privilege('authenticated','public.billing_undo_manual_decision(uuid,text)','EXECUTE')
     or has_function_privilege('authenticated','private.billing_operator_rate_limit(text,text)','EXECUTE')
-    or not has_function_privilege('service_role','public.billing_reject_manual_request(uuid,text)','EXECUTE')
+    or not has_function_privilege('service_role','public.billing_reject_manual_request(uuid,text,text)','EXECUTE')
     or not (select relrowsecurity from pg_class where oid = 'private.billing_operator_actions'::regclass)
     then raise exception 'Rate limit grants wrong'; end if;
 end $$;
