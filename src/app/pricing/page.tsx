@@ -4,7 +4,7 @@ import { getCurrentUser } from '@/lib/supabase/server';
 import { getServerTranslator } from '@/lib/i18n/server';
 import { baseOpenGraph, baseTwitter } from '@/lib/site';
 import { getBillingStatus, getKaspiPayUrl } from '@/lib/billing';
-import { approxGenerations, billingPlans, type BillingStatus } from '@/lib/billing-plans';
+import { billingPlans, type BillingStatus } from '@/lib/billing-plans';
 import { isStripeConfigured } from '@/lib/stripe';
 import { CheckoutSuccessEvent, KaspiInstructions, PlanPayButtons, RenewalToggle } from '@/components/pricing-actions';
 import type { MessageKey } from '@/lib/i18n/messages';
@@ -23,7 +23,6 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-const usd = (microUsd: number) => `$${(microUsd / 1_000_000).toFixed(2)}`;
 const kzt = (amount: number) => new Intl.NumberFormat('ru-RU').format(amount);
 
 function CurrentPlan({ status, locale, t }: { status: BillingStatus; locale: string; t: (key: MessageKey, vars?: Record<string, string | number>) => string }) {
@@ -35,11 +34,13 @@ function CurrentPlan({ status, locale, t }: { status: BillingStatus; locale: str
   return <section className="plan-current" aria-labelledby="plan-current-title">
     <small id="plan-current-title">{t('pricing.yourPlan')}</small>
     <h2>{t(`pricing.plan.${status.plan}`)}</h2>
-    <div className="plan-meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={t('pricing.usageBudget', { used: usd(status.usedMicroUsd), budget: usd(status.budgetMicroUsd) })}>
+    <div className="plan-meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={t('pricing.usagePercent', { percent })}>
       <span style={{ width: `${percent}%` }} />
     </div>
-    <p>{t('pricing.usageBudget', { used: usd(status.usedMicroUsd), budget: usd(status.budgetMicroUsd) })}
-      {status.generationLimit !== null && <> · {t('pricing.usageGenerations', { used: status.generationsUsed, limit: status.generationLimit })}</>}</p>
+    {/* The dollar budget is an internal cost limit: clients see generations (Free) or a percentage (paid). */}
+    <p>{status.generationLimit !== null
+      ? t('pricing.usageGenerations', { used: status.generationsUsed, limit: status.generationLimit })
+      : t('pricing.usagePercent', { percent })}</p>
     <p className="plan-period">{period}</p>
     {status.source === 'stripe' && <RenewalToggle cancelAtPeriodEnd={status.cancelAtPeriodEnd} />}
     {status.pending && <KaspiInstructions reference={status.pending.reference} amountKzt={status.pending.amountKzt} url={getKaspiPayUrl()} />}
@@ -73,8 +74,9 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
           {plan.priceKzt > 0 && <p className="plan-kzt">{t('pricing.kzt', { amount: kzt(plan.priceKzt) })}</p>}
           <ul>
             {plan.generationLimit !== null && <li>{t('pricing.freeLimit', { count: plan.generationLimit })}</li>}
-            <li>{t('pricing.budget', { amount: plan.budgetUsd })}</li>
-            {plan.generationLimit === null && <li>{t('pricing.approx', { count: approxGenerations(plan.budgetUsd) })}</li>}
+            {plan.id === 'pro' && <li>{t('pricing.feature.more')}</li>}
+            {plan.id === 'studio' && <li>{t('pricing.feature.double')}</li>}
+            {plan.id !== 'free' && <li>{t('pricing.feature.models')}</li>}
           </ul>
           <div className="plan-action">
             {isCurrent ? <p className="plan-badge">{t('pricing.current')}</p>
@@ -86,9 +88,9 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
       })}
     </section>
 
-    <section className="landing-business" aria-labelledby="pricing-budget-title">
-      <h2 id="pricing-budget-title">{t('pricing.budgetTitle')}</h2>
-      <p>{t('pricing.budgetText')}</p>
+    <section className="landing-business" aria-labelledby="pricing-how-title">
+      <h2 id="pricing-how-title">{t('pricing.howTitle')}</h2>
+      <p>{t('pricing.howText')}</p>
     </section>
   </main>;
 }

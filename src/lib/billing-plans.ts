@@ -1,4 +1,5 @@
 // Client-safe plan catalogue for the pricing page and Stripe Checkout.
+// budgetUsd is an internal cost limit and must never be shown to clients.
 // The authoritative budget, generation limit and KZT price live in private.billing_plans;
 // keep these numbers in step with migration 20261205120000 (tests/unit/billing-plans.test.ts).
 export const billingPlans = [
@@ -18,11 +19,8 @@ export function getPlan(id: BillingPlanId) {
   return billingPlans.find(plan => plan.id === id)!;
 }
 
-/** Cheapest enabled model reserves $0.05 per video, so this is the upper bound of videos per budget. */
+/** Cheapest enabled model reserves $0.05 per video (private.generation_models). */
 export const generationReserveUsd = 0.05;
-export function approxGenerations(budgetUsd: number) {
-  return Math.floor(budgetUsd / generationReserveUsd);
-}
 
 export interface BillingStatus {
   plan: BillingPlanId;

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ admin: vi.fn(), rpc: vi.fn() }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.admin }));
 
-import { approxGenerations, billingPlans, isPaidPlan } from '@/lib/billing-plans';
+import { billingPlans, isPaidPlan } from '@/lib/billing-plans';
 import { isBillingAdmin, getKaspiPayUrl } from '@/lib/billing';
 import { safeError } from '@/lib/generation-errors';
 import { createCheckoutSession, subscriptionToApplyArgs, verifyStripeSignature, type StripeSubscription } from '@/lib/stripe';
@@ -42,7 +42,6 @@ describe('plan catalogue', () => {
     expect(isPaidPlan('studio')).toBe(true);
     expect(isPaidPlan('free')).toBe(false);
     expect(isPaidPlan('enterprise')).toBe(false);
-    expect(approxGenerations(5)).toBe(100);
   });
 });
 

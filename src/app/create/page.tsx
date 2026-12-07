@@ -30,8 +30,8 @@ export default async function CreatePage() {
   const plan = billing ? {
     generationsLeft: billing.generationLimit === null ? null : Math.max(0, billing.generationLimit - billing.generationsUsed),
     generationLimit: billing.generationLimit,
-    budgetLeftMicroUsd: Math.max(0, billing.budgetMicroUsd - billing.usedMicroUsd),
-    budgetMicroUsd: billing.budgetMicroUsd,
+    // Paid plans show only a percentage: the dollar budget is internal.
+    usedPercent: Math.min(100, Math.round((billing.usedMicroUsd / Math.max(1, billing.budgetMicroUsd)) * 100)),
   } : null;
   return <CreateVideoPage projects={projects} plan={plan} />;
 }
