@@ -19,8 +19,8 @@ do $$ begin
     or not has_function_privilege('authenticated','public.create_manual_payment_request(text)','EXECUTE') then raise exception 'Billing user function grants wrong'; end if;
   if (select count(*) from private.billing_plans) <> 3
     or not exists(select 1 from private.billing_plans where plan='free' and monthly_budget_micro_usd=1000000 and monthly_generation_limit=3 and price_usd_cents=0)
-    or not exists(select 1 from private.billing_plans where plan='pro' and monthly_budget_micro_usd=5000000 and monthly_generation_limit is null and price_usd_cents=1000)
-    or not exists(select 1 from private.billing_plans where plan='studio' and monthly_budget_micro_usd=10000000 and monthly_generation_limit is null and price_usd_cents=2000)
+    or not exists(select 1 from private.billing_plans where plan='pro' and monthly_budget_micro_usd=7000000 and monthly_generation_limit is null and price_usd_cents=1000)
+    or not exists(select 1 from private.billing_plans where plan='studio' and monthly_budget_micro_usd=14000000 and monthly_generation_limit is null and price_usd_cents=2000)
     then raise exception 'Plan seeds wrong'; end if;
 end $$;
 

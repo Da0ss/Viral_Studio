@@ -3,8 +3,8 @@
 // keep these numbers in step with migration 20261205120000 (tests/unit/billing-plans.test.ts).
 export const billingPlans = [
   { id: 'free', priceUsd: 0, priceKzt: 0, budgetUsd: 1, generationLimit: 3 },
-  { id: 'pro', priceUsd: 10, priceKzt: 5000, budgetUsd: 5, generationLimit: null },
-  { id: 'studio', priceUsd: 20, priceKzt: 10000, budgetUsd: 10, generationLimit: null },
+  { id: 'pro', priceUsd: 10, priceKzt: 5000, budgetUsd: 7, generationLimit: null },
+  { id: 'studio', priceUsd: 20, priceKzt: 10000, budgetUsd: 14, generationLimit: null },
 ] as const;
 
 export type BillingPlanId = (typeof billingPlans)[number]['id'];
