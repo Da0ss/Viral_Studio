@@ -40,8 +40,7 @@ paths are accepted as return destinations.
 - `POST /api/projects/[projectId]/media` and `/media/finalize`: authenticated
   owner/editor upload intent, direct signed browser-to-Storage transfer, bounded
   service-authenticated hash/signature verification, and fenced finalization.
-- `POST /api/internal/media-cleanup`: separate machine bearer token, disabled by
-  default; runs at most one claimed deletion. Exact proxy exception delegates
+- `GET /api/internal/workers`: `CRON_SECRET` bearer, runs the enabled worker queues. Exact proxy exception delegates
   authorization to the handler; no other internal path is exempted.
 - Auth actions: `login`, `register`, `requestPasswordReset`, `updatePassword`, `logout`.
 - Projects: `createProject`, `updateProject`, `deleteProject`.
