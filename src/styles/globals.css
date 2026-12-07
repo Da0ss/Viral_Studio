@@ -131,7 +131,8 @@ dialog.project-modal{display:block;inset:0;margin:auto;width:min(calc(100% - 36p
 .kaspi-request p { margin: 0; line-height: 1.45; font-size: 14px; }
 .kaspi-request code { font-size: 24px; font-weight: 700; letter-spacing: 1px; }
 .kaspi-request .ghost-button { min-height: 44px; }
-dialog.kaspi-dialog { width: min(calc(100% - 24px), 420px); max-height: calc(100dvh - 24px); }
+dialog.kaspi-dialog { width: min(calc(100% - 24px), 420px); max-height: calc(100dvh - 24px); overflow-y: auto; }
+.kaspi-dialog-body .kaspi-receipt { width: 100%; text-align: left; }
 .kaspi-dialog-body { display: grid; gap: 12px; justify-items: center; padding: 24px; text-align: center; }
 .kaspi-dialog-body h2 { margin: 0; font-size: 24px; letter-spacing: -.5px; }
 .kaspi-dialog-body img { width: auto; height: auto; max-width: 100%; max-height: min(42dvh, 420px); }

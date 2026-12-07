@@ -60,7 +60,7 @@ export function KaspiInstructions({ reference, requestId, amountKzt, url, openQr
     <button className="ghost-button" type="button" onClick={() => setQrOpen(true)}>{t('pricing.kaspiShowQr')}</button>
     {url && <a className="landing-login" href={url} target="_blank" rel="noopener noreferrer">{t('pricing.kaspiOpen')}</a>}
     {requestId && <ReceiptForm requestId={requestId} />}
-    {qrOpen && <KaspiQrDialog reference={reference} amountKzt={amountKzt} url={url} close={() => setQrOpen(false)} />}
+    {qrOpen && <KaspiQrDialog reference={reference} requestId={requestId} amountKzt={amountKzt} url={url} close={() => setQrOpen(false)} />}
   </div>;
 }
 
@@ -87,7 +87,7 @@ export function ReceiptForm({ requestId }: { requestId: string }) {
   </form>;
 }
 
-function KaspiQrDialog({ reference, amountKzt, url, close }: { reference: string; amountKzt: number; url?: string | null; close: () => void }) {
+function KaspiQrDialog({ reference, requestId, amountKzt, url, close }: { reference: string; requestId?: string | null; amountKzt: number; url?: string | null; close: () => void }) {
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -103,6 +103,8 @@ function KaspiQrDialog({ reference, amountKzt, url, close }: { reference: string
       <p>{t('pricing.kaspiScan', { amount: formatKzt(amountKzt) })}</p>
       <code>{reference}</code>
       <p className="kaspi-dialog-note">{t('pricing.kaspiAfter')}</p>
+      {/* Step 2 right after the transfer, without closing the QR window. */}
+      {requestId && <ReceiptForm requestId={requestId} />}
       <div className="kaspi-dialog-actions">
         {url && <a className="cta" href={url} target="_blank" rel="noopener noreferrer"><span>{t('pricing.kaspiOpen')}</span></a>}
         <button className="ghost-button" type="button" onClick={close} autoFocus>{t('pricing.kaspiClose')}</button>
