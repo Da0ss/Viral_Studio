@@ -6,7 +6,8 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getAppUrl } from '@/lib/supabase/config';
 import { getSiteUrl } from '@/lib/site';
-import { getBillingStatus, getKaspiPayUrl, isBillingAdmin } from '@/lib/billing';
+import { getBillingStatus, getKaspiPayUrl } from '@/lib/billing';
+import { getBillingAdminAccess } from '@/lib/billing-admin-auth';
 import { isPaidPlan } from '@/lib/billing-plans';
 import { billingNoticePath, isKaspiReference, type BillingNoticeKind } from '@/lib/billing-notice';
 import { createCheckoutSession, isStripeConfigured, setSubscriptionCancelAtPeriodEnd, subscriptionToApplyArgs } from '@/lib/stripe';
@@ -84,9 +85,10 @@ export async function setRenewal(cancel: boolean): Promise<BillingActionState> {
   }
 }
 
+/** The operator email, only for a billing admin whose session passed TOTP (aal2). Otherwise null and no RPC may run. */
 async function requireAdmin() {
-  const { user } = await currentUser();
-  return user && isBillingAdmin(user) ? user.email! : null;
+  const access = await getBillingAdminAccess();
+  return access.status === 'ok' ? access.operator : null;
 }
 
 type OperatorRpc = 'billing_approve_manual_request' | 'billing_reject_manual_request' | 'billing_undo_manual_decision';
@@ -102,8 +104,10 @@ async function operatorDecision(form: FormData, rpc: OperatorRpc, done: BillingN
     const { error } = await createAdminClient({ requestTimeoutMs: 8_000 }).rpc(rpc, { target_request: id, operator });
     if (error) {
       console.error('[billing] operator decision failed', { rpc, code: error.code });
+      // P0429: this operator ran too many decisions in the last minute (limit enforced in the database).
+      if (error.code === 'P0429') notice = 'rateLimited';
       // P0001/P0002: the database refused this decision (state changed, card active, too old).
-      if (rpc === 'billing_undo_manual_decision' && (error.code === 'P0001' || error.code === 'P0002')) notice = 'undoBlocked';
+      else if (rpc === 'billing_undo_manual_decision' && (error.code === 'P0001' || error.code === 'P0002')) notice = 'undoBlocked';
       else if (rpc === 'billing_approve_manual_request' && error.message === 'User has an active card subscription') notice = 'cardActive';
       else notice = 'failed';
     }

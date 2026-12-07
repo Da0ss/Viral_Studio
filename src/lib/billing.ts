@@ -38,12 +38,22 @@ export async function getBillingStatus(): Promise<BillingStatus | null> {
   }
 }
 
-/** Operators who confirm Kaspi payments: comma-separated BILLING_ADMIN_EMAILS. The email must also be confirmed. */
-export function isBillingAdmin(user: { email?: string | null; email_confirmed_at?: string | null } | null | undefined) {
-  const email = user?.email;
-  if (!email || !user.email_confirmed_at) return false;
-  const admins = (process.env.BILLING_ADMIN_EMAILS ?? '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
-  return admins.includes(email.trim().toLowerCase());
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function envList(name: string) {
+  return (process.env[name] ?? '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+}
+
+/**
+ * Operators who confirm Kaspi payments. Both must hold: the auth user id is in BILLING_ADMIN_USER_IDS (UUIDs),
+ * and the confirmed email is in BILLING_ADMIN_EMAILS. An email change alone never grants access. Empty lists: nobody.
+ */
+export function isBillingAdmin(user: { id?: string | null; email?: string | null; email_confirmed_at?: string | null } | null | undefined) {
+  const id = user?.id?.trim().toLowerCase();
+  const email = user?.email?.trim().toLowerCase();
+  if (!id || !email || !user?.email_confirmed_at) return false;
+  const ids = envList('BILLING_ADMIN_USER_IDS').filter(value => UUID_RE.test(value));
+  return ids.includes(id) && envList('BILLING_ADMIN_EMAILS').includes(email);
 }
 
 /** Kaspi payment link shown with the reference code. Only https links are used. */

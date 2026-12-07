@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   getUser: vi.fn(),
+  getClaims: vi.fn(),
   redirect: vi.fn((path: string) => { throw new Error(`REDIRECT ${path}`); }),
   revalidatePath: vi.fn(),
 }));
@@ -10,11 +11,12 @@ vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect }));
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc: mocks.rpc }) }));
-vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: mocks.getUser } }) }));
+vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: mocks.getUser, getClaims: mocks.getClaims } }) }));
 
 import { approveKaspiRequest, rejectKaspiRequest, undoKaspiDecision } from '@/actions/billing';
 import { billingNoticePath, parseBillingNotice } from '@/lib/billing-notice';
 
+const adminId = '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed';
 const requestId = '3f1c2b4e-5a6d-4e7f-8a9b-0c1d2e3f4a5b';
 const form = (reference = 'VS-1A2B3C', id = requestId) => {
   const data = new FormData();
@@ -42,8 +44,10 @@ describe('operator decisions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    process.env.BILLING_ADMIN_USER_IDS = adminId;
     process.env.BILLING_ADMIN_EMAILS = 'admin@example.test';
-    mocks.getUser.mockResolvedValue({ data: { user: { id: 'u1', email: 'admin@example.test', email_confirmed_at: '2026-12-01T00:00:00Z' } }, error: null });
+    mocks.getUser.mockResolvedValue({ data: { user: { id: adminId, email: 'admin@example.test', email_confirmed_at: '2026-12-01T00:00:00Z' } }, error: null });
+    mocks.getClaims.mockResolvedValue({ data: { claims: { sub: adminId, aal: 'aal2' } }, error: null });
     mocks.rpc.mockResolvedValue({ data: [], error: null });
   });
 
@@ -54,10 +58,24 @@ describe('operator decisions', () => {
   });
 
   it('refuses an operator whose email is not confirmed', async () => {
-    mocks.getUser.mockResolvedValue({ data: { user: { id: 'u1', email: 'admin@example.test', email_confirmed_at: null } }, error: null });
+    mocks.getUser.mockResolvedValue({ data: { user: { id: adminId, email: 'admin@example.test', email_confirmed_at: null } }, error: null });
     expect(await redirectedTo(approveKaspiRequest(form()))).toBe('/admin/billing');
     expect(await redirectedTo(rejectKaspiRequest(form()))).toBe('/admin/billing');
     expect(await redirectedTo(undoKaspiDecision(form()))).toBe('/admin/billing');
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('makes no RPC call without a TOTP-verified (aal2) session', async () => {
+    for (const result of [
+      { data: { claims: { sub: adminId, aal: 'aal1' } }, error: null },
+      { data: null, error: { message: 'bad jwt' } },
+      { data: { claims: { sub: 'someone-else', aal: 'aal2' } }, error: null },
+    ]) {
+      mocks.getClaims.mockResolvedValue(result);
+      expect(await redirectedTo(approveKaspiRequest(form()))).toBe('/admin/billing');
+      expect(await redirectedTo(rejectKaspiRequest(form()))).toBe('/admin/billing');
+      expect(await redirectedTo(undoKaspiDecision(form()))).toBe('/admin/billing');
+    }
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
@@ -76,10 +94,22 @@ describe('operator decisions', () => {
     expect(await redirectedTo(rejectKaspiRequest(form()))).toBe('/admin/billing?notice=failed&ref=VS-1A2B3C');
   });
 
+  it('reports the database rate limit for every kind of decision', async () => {
+    for (const run of [approveKaspiRequest, rejectKaspiRequest, undoKaspiDecision]) {
+      mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: 'P0429', message: 'Operator rate limit exceeded' } });
+      expect(await redirectedTo(run(form()))).toBe('/admin/billing?notice=rateLimited&ref=VS-1A2B3C');
+    }
+    expect(parseBillingNotice({ notice: 'rateLimited', ref: 'VS-1A2B3C' })).toEqual({ kind: 'rateLimited', reference: 'VS-1A2B3C' });
+  });
+
   it('does nothing for a non-admin or a malformed form', async () => {
     mocks.getUser.mockResolvedValue({ data: { user: { id: 'u2', email: 'someone@example.test' } }, error: null });
     expect(await redirectedTo(approveKaspiRequest(form()))).toBe('/admin/billing');
-    mocks.getUser.mockResolvedValue({ data: { user: { id: 'u1', email: 'admin@example.test', email_confirmed_at: '2026-12-01T00:00:00Z' } }, error: null });
+    // Allowlisted email but a different user id: no access.
+    mocks.getUser.mockResolvedValue({ data: { user: { id: '2b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed', email: 'admin@example.test', email_confirmed_at: '2026-12-01T00:00:00Z' } }, error: null });
+    expect(await redirectedTo(approveKaspiRequest(form()))).toBe('/admin/billing');
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    mocks.getUser.mockResolvedValue({ data: { user: { id: adminId, email: 'admin@example.test', email_confirmed_at: '2026-12-01T00:00:00Z' } }, error: null });
     expect(await redirectedTo(undoKaspiDecision(form('VS-bad')))).toBe('/admin/billing');
     expect(await redirectedTo(undoKaspiDecision(form('VS-1A2B3C', 'not-a-uuid')))).toBe('/admin/billing');
     expect(mocks.rpc).not.toHaveBeenCalled();

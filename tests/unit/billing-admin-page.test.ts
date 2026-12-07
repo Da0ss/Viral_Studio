@@ -1,21 +1,28 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), getCurrentUser: vi.fn(), notFound: vi.fn(() => { throw new Error('NOT_FOUND'); }) }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), access: vi.fn(), notFound: vi.fn(() => { throw new Error('NOT_FOUND'); }), redirect: vi.fn((path: string) => { throw new Error(`REDIRECT ${path}`); }) }));
 vi.mock('server-only', () => ({}));
-vi.mock('next/navigation', () => ({ notFound: mocks.notFound }));
-vi.mock('@/lib/supabase/server', () => ({ getCurrentUser: mocks.getCurrentUser }));
+vi.mock('next/navigation', () => ({ notFound: mocks.notFound, redirect: mocks.redirect }));
+vi.mock('@/lib/billing-admin-auth', () => ({ getBillingAdminAccess: mocks.access }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc: mocks.rpc }) }));
 vi.mock('@/lib/i18n/server', () => ({ getServerTranslator: async () => ({ locale: 'en', t: (key: string) => key }) }));
-vi.mock('@/lib/billing', () => ({ isBillingAdmin: () => true }));
 vi.mock('@/actions/billing', () => ({ approveKaspiRequest: vi.fn(), rejectKaspiRequest: vi.fn(), undoKaspiDecision: vi.fn() }));
 import BillingAdminPage from '@/app/admin/billing/page';
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.getCurrentUser.mockResolvedValue({ id: 'admin-1' });
+  mocks.access.mockResolvedValue({ status: 'ok', user: { id: 'admin-1' }, operator: 'admin@example.test' });
 });
 
 const load = () => BillingAdminPage({ searchParams: Promise.resolve({}) }) as Promise<{ props: Record<string, unknown> }>;
+
+it('shows 404 to a non-admin and sends an admin without aal2 to /admin/mfa, without loading data', async () => {
+  mocks.access.mockResolvedValue({ status: 'denied' });
+  await expect(load()).rejects.toThrow('NOT_FOUND');
+  mocks.access.mockResolvedValue({ status: 'needs_mfa', user: { id: 'admin-1' } });
+  await expect(load()).rejects.toThrow('REDIRECT /admin/mfa');
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
 
 it('passes recentFailed to the view when the recent decisions query fails', async () => {
   mocks.rpc.mockImplementation(async (name: string) => name === 'billing_list_recent_decisions'

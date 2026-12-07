@@ -1,5 +1,5 @@
 // Result notices on /admin/billing, passed in the URL after an operator decision.
-const billingNoticeKinds = ['approved', 'rejected', 'undone', 'undoBlocked', 'cardActive', 'failed'] as const;
+const billingNoticeKinds = ['approved', 'rejected', 'undone', 'undoBlocked', 'cardActive', 'rateLimited', 'failed'] as const;
 export type BillingNoticeKind = (typeof billingNoticeKinds)[number];
 
 const referencePattern = /^VS-[0-9A-F]{6}$/;
