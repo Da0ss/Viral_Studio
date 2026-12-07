@@ -1,15 +1,10 @@
 import 'server-only';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getAppUrl } from '@/lib/supabase/config';
-import { getSiteUrl } from '@/lib/site';
+import { appOrigin } from '@/lib/site';
 import { billingEmailRowSchema, isBillingEmailEnabled, sendBillingEmail } from '@/lib/billing-email';
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 export type BillingEmailOutcome = 'completed' | 'retry_scheduled' | 'empty';
-
-function appOrigin() {
-  try { return getAppUrl(); } catch { return getSiteUrl(); }
-}
 
 /** Sends one claimed row and records the result. Throws only when the result could not be recorded. */
 async function deliver(client: AdminClient, claimed: unknown, timeoutMs: number, deadlineAt?: number): Promise<BillingEmailOutcome> {

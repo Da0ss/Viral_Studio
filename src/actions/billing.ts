@@ -4,8 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getAppUrl } from '@/lib/supabase/config';
-import { getSiteUrl } from '@/lib/site';
+import { appOrigin } from '@/lib/site';
 import { getBillingStatus, getKaspiPayUrl } from '@/lib/billing';
 import { sendRequestEmailNow } from '@/lib/billing-email-adapter';
 import { getBillingAdminAccess } from '@/lib/billing-admin-auth';
@@ -16,10 +15,6 @@ import { isUuid } from '@/lib/uuid';
 
 export type BillingActionState = { error?: string; url?: string; reference?: string; requestId?: string; amountKzt?: number; ok?: boolean };
 
-
-function appOrigin() {
-  try { return getAppUrl(); } catch { return getSiteUrl(); }
-}
 
 async function currentUser() {
   const supabase = await createClient({ requestTimeoutMs: 8_000 });

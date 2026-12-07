@@ -1,3 +1,5 @@
+import { getAppUrl } from '@/lib/supabase/config';
+
 // Public site origin for SEO metadata, robots.txt and sitemap.xml.
 // Unlike getAppUrl() it never throws: a missing env var must not break the build of public files.
 export const DEFAULT_SITE_URL = 'https://viral-studio-azure.vercel.app';
@@ -17,6 +19,11 @@ export function getSiteUrl(
   appUrl = process.env.NEXT_PUBLIC_APP_URL,
 ): string {
   return origin(siteUrl) ?? origin(appUrl) ?? DEFAULT_SITE_URL;
+}
+
+/** Configured app URL for links in emails and checkout redirects; falls back to the public site URL instead of throwing. */
+export function appOrigin(): string {
+  try { return getAppUrl(); } catch { return getSiteUrl(); }
 }
 
 // Private app areas. robots.txt asks crawlers to skip them; the pages also send noindex.
