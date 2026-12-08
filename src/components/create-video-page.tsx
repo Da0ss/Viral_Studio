@@ -13,8 +13,7 @@ interface EnqueueResponse { jobId?: unknown; error?: unknown }
 
 const pricedModels = videoModels.filter(model => model.priced);
 
-export interface CreatePlanSummary { generationsLeft: number | null; generationLimit: number | null; budgetLeftMicroUsd: number; budgetMicroUsd: number }
-const usd = (microUsd: number) => `$${(microUsd / 1_000_000).toFixed(2)}`;
+export interface CreatePlanSummary { generationsLeft: number | null; generationLimit: number | null; usedPercent: number }
 
 export default function CreateVideoPage({ projects, plan = null }: { projects: { id: string; name: string }[]; plan?: CreatePlanSummary | null }) {
   const { t, tm } = useI18n();
@@ -93,7 +92,7 @@ export default function CreateVideoPage({ projects, plan = null }: { projects: {
       {plan && <p className="create-plan-note">
         {plan.generationsLeft !== null && plan.generationLimit !== null
           ? t('generation.planRemaining', { left: plan.generationsLeft, limit: plan.generationLimit })
-          : t('generation.planBudgetLeft', { left: usd(plan.budgetLeftMicroUsd), budget: usd(plan.budgetMicroUsd) })}
+          : t('generation.planUsedPercent', { percent: plan.usedPercent })}
         {' '}<Link href="/pricing">{t('generation.upgrade')}</Link>
       </p>}
       {error && <p className="auth-message error" role="alert">{error}{needsUpgrade && <> <Link href="/pricing">{t('generation.upgrade')}</Link></>}</p>}
