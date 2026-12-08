@@ -1,7 +1,9 @@
 export type ScheduledWorkerQueue = {
-  name: 'media_cleanup' | 'media_upload_reconcile' | 'generation';
+  name: 'media_cleanup' | 'media_upload_reconcile' | 'generation' | 'billing_email' | 'billing_receipt_cleanup';
   /** Conservative admission reserve for one claim plus its work. */
   reserveMs: number;
+  /** Per-queue cap on started items; falls back to the drain-wide maxItemsPerQueue. */
+  maxItems?: number;
   runOne: (deadlineAt: number) => Promise<unknown>;
 };
 
@@ -52,7 +54,7 @@ export async function drainScheduledWorkers(input: {
     let madeAttempt = false;
     for (const queue of input.queues) {
       if (!active.has(queue.name)) continue;
-      if (counts[queue.name].started >= maxItems) { active.delete(queue.name); continue; }
+      if (counts[queue.name].started >= (queue.maxItems ?? maxItems)) { active.delete(queue.name); continue; }
       if (input.deadlineAt - now() < queue.reserveMs) {
         counts[queue.name].skippedDeadline += 1;
         deadlineReached = true;

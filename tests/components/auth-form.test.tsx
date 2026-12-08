@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '@/components/locale-provider';
-import { AuthForm } from '@/components/auth-form';
+import { AuthForm, EmailCodeForm } from '@/components/auth-form';
 import type { AuthState } from '@/lib/auth/types';
 
 afterEach(cleanup);
@@ -19,9 +19,63 @@ it.each([
   expect((await screen.findByRole('alert')).textContent).toBe(errorText);
 });
 
-it("change mode shows a code input and a send-code button", () => {
+it('password toggle shows and hides the typed password', () => {
   const noop = async (): Promise<AuthState> => ({});
-  render(<LocaleProvider locale="en"><AuthForm action={noop} sendCode={noop} submitLabel="Go" mode="change" /></LocaleProvider>);
-  expect(screen.getByLabelText("Emailed code")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Send code" })).toBeTruthy();
+  render(<LocaleProvider locale="en"><AuthForm action={noop} submitLabel="Go" mode="login" /></LocaleProvider>);
+  const input = screen.getByLabelText('Password') as HTMLInputElement;
+  expect(input.type).toBe('password');
+  fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
+  expect(input.type).toBe('text');
+  fireEvent.click(screen.getByRole('button', { name: 'Hide password' }));
+  expect(input.type).toBe('password');
+});
+
+it('change mode asks for the current and the new password, each with its own toggle, and no code', () => {
+  const noop = async (): Promise<AuthState> => ({});
+  render(<LocaleProvider locale="en"><AuthForm action={noop} submitLabel="Go" mode="change" /></LocaleProvider>);
+  expect(screen.getByLabelText('Current password')).toBeTruthy();
+  expect(screen.getByLabelText('New password')).toBeTruthy();
+  expect(screen.getAllByRole('button', { name: 'Show password' })).toHaveLength(2);
+  expect(screen.queryByLabelText('Emailed code')).toBeNull();
+});
+
+it('code form shows the code input only after the code is sent', async () => {
+  const sendCode = vi.fn(async (): Promise<AuthState> => ({ success: 'msg.auth.codeSent' }));
+  const verifyCode = vi.fn(async (): Promise<AuthState> => ({ error: 'msg.auth.codeInvalid' }));
+  render(<LocaleProvider locale="en"><EmailCodeForm sendCode={sendCode} verifyCode={verifyCode} /></LocaleProvider>);
+  expect(screen.queryByLabelText('Emailed code')).toBeNull();
+  fireEvent.submit(screen.getByRole('button', { name: 'Send code' }).closest('form')!);
+  const codeInput = await screen.findByLabelText('Emailed code');
+  expect(sendCode).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('button', { name: 'Send the code again' })).toBeTruthy();
+  fireEvent.change(codeInput, { target: { value: '000000' } });
+  fireEvent.submit(screen.getByRole('button', { name: 'Verify code' }).closest('form')!);
+  expect((await screen.findByRole('alert')).textContent).toBe('The code is wrong or expired. Request a new one.');
+  expect(verifyCode).toHaveBeenCalledTimes(1);
+});
+
+it('forgot-password code form keeps the email field and sends it with the code', async () => {
+  const sendCode = vi.fn(async (): Promise<AuthState> => ({ success: 'msg.auth.resetSent' }));
+  const verifyCode = vi.fn(async (_state: AuthState, formData: FormData): Promise<AuthState> => ({ error: formData.get('email') === 'user@example.invalid' && formData.get('code') === '123456' ? 'msg.auth.codeInvalid' : 'msg.auth.invalidEmail' }));
+  render(<LocaleProvider locale="en"><EmailCodeForm withEmail sendCode={sendCode} verifyCode={verifyCode} /></LocaleProvider>);
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'user@example.invalid' } });
+  fireEvent.submit(screen.getByRole('button', { name: 'Send code' }).closest('form')!);
+  fireEvent.change(await screen.findByLabelText('Emailed code'), { target: { value: '123456' } });
+  expect((sendCode.mock.calls[0] as unknown as [AuthState, FormData])[1].get('email')).toBe('user@example.invalid');
+  fireEvent.submit(screen.getByRole('button', { name: 'Verify code' }).closest('form')!);
+  expect((await screen.findByRole('alert')).textContent).toBe('The code is wrong or expired. Request a new one.');
+});
+
+it.each(['reset', 'change'] as const)('%s mode shows the authenticator code field only when required', (mode) => {
+  const noop = async (): Promise<AuthState> => ({});
+  const { unmount } = render(<LocaleProvider locale="en"><AuthForm action={noop} submitLabel="Go" mode={mode} /></LocaleProvider>);
+  expect(screen.queryByLabelText('Authenticator app code')).toBeNull();
+  unmount();
+  render(<LocaleProvider locale="en"><AuthForm action={noop} submitLabel="Go" mode={mode} requireTotp /></LocaleProvider>);
+  const input = screen.getByLabelText('Authenticator app code') as HTMLInputElement;
+  expect(input.name).toBe('totp');
+  expect(input.required).toBe(true);
+  expect(input.inputMode).toBe('numeric');
+  expect(input.autocomplete).toBe('one-time-code');
+  expect(input.pattern).toBe('[0-9]{6}');
 });

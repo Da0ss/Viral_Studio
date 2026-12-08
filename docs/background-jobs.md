@@ -46,13 +46,9 @@ including response-body consumption, and preserves caller cancellation. A real
 loopback HTTP test verifies a body stalled after headers is aborted. Timeout is
 not proof of server-side cancellation: ambiguous deletion still needs idempotent
 reclaim and immutable paths; process pauses and privileged writes remain risks.
-`POST /api/internal/media-cleanup` is the machine entry point, disabled unless
-MEDIA_CLEANUP_ENABLED=true. It requires Authorization: Bearer with a separate
-cryptographically random 32-byte lowercase hex MEDIA_CLEANUP_SECRET; never reuse
-the service key or put the token in a URL/client configuration. Responses are
-no-store and omit paths, ids and exception details. One request handles one item;
-the daily fallback scheduler is not yet deployed. maxDuration=120 is declared but host support
-must be verified. The exact proxy exception is covered by boundary tests.
+The queue runs only through `GET /api/internal/workers` (Bearer `CRON_SECRET`), disabled unless
+MEDIA_CLEANUP_ENABLED=true. Responses are no-store and omit paths, ids and exception details.
+The exact proxy exception is covered by boundary tests.
 Do not enable it until hosted acceptance and controlled Storage writes are verified.
 The media action now deletes metadata and triggers an outbox snapshot in the same
 database transaction. Its cleanup worker atomically claims paths with lease
@@ -72,14 +68,12 @@ plus grace. File bytes go directly from the browser to the private Storage
 bucket through the signed capability, avoiding the function-host request-size
 limit.
 
-`POST /api/internal/media-upload-reconcile` claims intents only after persisted
+The reconcile queue (run by `GET /api/internal/workers`) claims intents only after persisted
 token expiry plus grace and an expired lease, retires the path, removes
 unreferenced bytes and fences the acknowledgement. Failures remain claimable
 with bounded backoff.
-This worker has separate `MEDIA_UPLOAD_RECONCILE_SECRET` and
-`MEDIA_UPLOAD_RECONCILE_ENABLED` settings and requires an external scheduler.
-It is local only and must remain disabled until hosted concurrency and Storage
-HTTP acceptance pass.
+It is controlled by `MEDIA_UPLOAD_RECONCILE_ENABLED`, is local only and must remain
+disabled until hosted concurrency and Storage HTTP acceptance pass.
 
 ## Generation lifecycle (local implementation; hosted acceptance pending)
 
@@ -200,3 +194,50 @@ jobs for models disabled in the catalog are closed without charge. When claim ro
 lack provider/model (migration not yet applied), the worker falls back to the legacy
 provider/model path. Rollout order is in
 [production-readiness.md](production-readiness.md#generation-rollout-order-2026-11-17-not-started).
+
+## Billing decision emails (2026-12-08)
+
+When an operator approves or rejects a Kaspi request, the database (in the same transaction) writes a chat
+message and an in-app notification in the user's language and queues one email in
+`private.billing_email_outbox` (only when the user has a confirmed email). Undo cancels the request's pending
+emails and writes a message and notification, no email.
+
+The `billing_email` queue of `GET /api/internal/workers` sends the due rows through the Resend HTTP API
+(`POST https://api.resend.com/emails`, `Idempotency-Key: billing-email-<id>`). It is enabled only when
+`BILLING_EMAIL_ENABLED=true` and `RESEND_API_KEY` and `BILLING_EMAIL_FROM` are set. The decision server action
+also tries to send its own email once right away (5 second timeout, best effort); both paths claim rows through
+`billing_email_claim` / `billing_email_claim_by_request` with a lease, so one row is never sent by both at once.
+A failed send is retried after 1, 5, 15, 60 and then 240 minutes; after 8 attempts the row becomes `failed`
+(`last_error` holds a short code such as `http_422` or `timeout`, never the address or the provider message).
+If the queue is disabled, rows stay `pending` and are sent once it is enabled.
+
+| Variable | Purpose |
+| --- | --- |
+| `BILLING_EMAIL_ENABLED` | `true` turns the queue and the immediate send on. |
+| `RESEND_API_KEY` | Server-only Resend key. Create a separate key with "Sending access"; do not reuse the SMTP credentials configured for Supabase Auth emails. |
+| `BILLING_EMAIL_FROM` | From address on a Resend-verified domain, e.g. `VIRAL Studio <billing@poplab.website>`. |
+
+## Billing receipt retention (2026-12-08)
+
+Kaspi receipts hold personal data (payer name, part of a phone number), so they are deleted 90 days after the
+request was approved or rejected. Pending requests keep their receipts. The `billing_receipt_cleanup` queue of
+`GET /api/internal/workers` is enabled only with `BILLING_RECEIPT_CLEANUP_ENABLED=true` (and needs the usual
+service role key). One run does, in order:
+
+1. `billing_receipt_claim` hands out up to 20 receipt messages to purge with a 5 minute lease (columns
+   `purge_lease_*` on `private.billing_request_messages`). The worker removes the objects from the private
+   `billing-receipts` bucket in one call (a missing object counts as success) and calls `billing_receipt_finish`
+   per message. Success clears `attachment_path/mime/size` and sets `attachment_purged_at`; the message row and its
+   text stay. Failure (`storage_failed`) releases the lease and retries after 5 minutes doubling, at most 24 hours.
+2. `billing_email_prune` deletes up to 500 `sent`/`cancelled`/`failed` rows of `private.billing_email_outbox`
+   older than 90 days.
+3. `billing_receipt_orphans` lists up to 100 objects of the bucket older than 1 day that no message references
+   (an upload whose database call failed, see `src/actions/billing-receipts.ts`); the worker removes them.
+
+The admin and user pages show "Receipt deleted after 90 days" for a purged receipt and no link; the admin receipt
+route answers 404. Logs carry counts and codes only (no paths, user ids or addresses). A storage error on orphans
+makes the queue report a failure (HTTP 503 from the worker route); receipts that failed are retried by backoff.
+
+| Variable | Purpose |
+| --- | --- |
+| `BILLING_RECEIPT_CLEANUP_ENABLED` | `true` turns the queue on. Without it, receipts are kept indefinitely. |

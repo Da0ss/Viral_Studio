@@ -44,6 +44,15 @@ it('authenticates the caller and verifies the exact stored bytes before finalizi
   expect(mocks.storageFetch).toHaveBeenCalledWith(`https://storage.test/storage/v1/object/authenticated/project-media/${path}`, expect.objectContaining({ redirect: 'error', headers: expect.any(Object) }));
   expect(client.adminRpc).toHaveBeenCalledWith('finish_media_upload', { target_intent: intentId, token: lease, actual_hash: hash, actual_size: bytes.length });
 });
+it('returns 400 for a malformed JSON body without touching Supabase', async () => {
+  const bad = new Request(`http://localhost/api/projects/${project}/media/finalize`, {
+    method: 'POST', headers: { origin: 'http://localhost', 'content-type': 'application/json' }, body: '{not json',
+  });
+  const response = await POST(bad, context);
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ error: 'msg.common.badRequest' });
+  expect(mocks.client).not.toHaveBeenCalled();
+});
 it('fails closed without reflecting private transport details when Storage redirects', async () => {
   const client = setup();
   mocks.storageFetch.mockRejectedValue(new Error('redirected with private credential'));

@@ -1,0 +1,40 @@
+// @vitest-environment jsdom
+import { cleanup, render, within } from '@testing-library/react';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { KaspiInstructions } from '@/components/pricing-actions';
+import { LocaleProvider } from '@/components/locale-provider';
+import { translate } from '@/lib/i18n/messages';
+
+vi.mock('@/actions/billing', () => ({ requestKaspiPayment: vi.fn(), setRenewal: vi.fn(), startCardCheckout: vi.fn() }));
+vi.mock('@/actions/billing-receipts', () => ({ uploadKaspiReceipt: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+vi.mock('next/image', () => ({ default: (props: { alt: string }) => <span role="img" aria-label={props.alt} /> }));
+
+beforeAll(() => {
+  // jsdom has no modal dialog support.
+  HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) { this.open = true; };
+  HTMLDialogElement.prototype.close ??= function close(this: HTMLDialogElement) { this.open = false; };
+});
+afterEach(() => cleanup());
+
+const requestId = '11111111-1111-4111-8111-111111111111';
+
+it('shows the receipt upload form inside the open Kaspi QR dialog', () => {
+  const { container } = render(<LocaleProvider locale="en">
+    <KaspiInstructions reference="VS-143596" requestId={requestId} amountKzt={5000} url="https://example.test/pay" openQr />
+  </LocaleProvider>);
+  const dialog = container.querySelector('dialog.kaspi-dialog') as HTMLElement;
+  expect(dialog).toBeTruthy();
+  const form = dialog.querySelector('form.kaspi-receipt') as HTMLFormElement;
+  expect(form).toBeTruthy();
+  expect(within(form).getByText(translate('en', 'pricing.receiptTitle'))).toBeTruthy();
+  expect((form.querySelector('input[name="requestId"]') as HTMLInputElement).value).toBe(requestId);
+  expect(form.querySelector('input[type="file"][name="file"]')).toBeTruthy();
+});
+
+it('shows no receipt form in the dialog without a request id', () => {
+  const { container } = render(<LocaleProvider locale="en">
+    <KaspiInstructions reference="VS-143596" amountKzt={5000} openQr />
+  </LocaleProvider>);
+  expect(container.querySelector('dialog.kaspi-dialog form.kaspi-receipt')).toBeNull();
+});

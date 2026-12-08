@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { Analytics } from '@vercel/analytics/next';
+import { SpeedInsights } from '@vercel/speed-insights/next';
 import '../styles/globals.css';
 import { Header } from '@/components/header';
 import { getCurrentProfile } from '@/lib/profile';
@@ -6,6 +8,7 @@ import { getCurrentUser } from '@/lib/supabase/server';
 import { LocaleProvider } from '@/components/locale-provider';
 import { GoogleAnalytics } from '@/components/google-analytics';
 import { AnalyticsEventFlush } from '@/components/analytics-event-flush';
+import { isBillingAdmin } from '@/lib/billing';
 import { baseOpenGraph, baseTwitter, getSiteUrl, SITE_NAME } from '@/lib/site';
 
 const description = 'Создавайте рекламные ролики и видео для соцсетей с помощью нейросетей.';
@@ -32,11 +35,19 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     <html lang={profile?.language ?? 'ru'}>
       <body>
         <LocaleProvider locale={profile?.language ?? 'ru'}>
-          <Header user={user ? { email: user.email, name: profile?.name } : null} />
+          {/* Allowlist check only (no network): the badge endpoint itself requires a TOTP-verified admin session. */}
+          <Header user={user ? { email: user.email, name: profile?.name } : null} billingAdmin={isBillingAdmin(user)} />
           {children}
         </LocaleProvider>
         <GoogleAnalytics />
         <AnalyticsEventFlush />
+        {/* Vercel serves these scripts only on its own deployments; elsewhere the request returns HTML. */}
+        {process.env.VERCEL === '1' && (
+          <>
+            <Analytics />
+            <SpeedInsights />
+          </>
+        )}
       </body>
     </html>
   );

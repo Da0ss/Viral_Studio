@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useActionState, useEffect, useRef, useState, useTransition } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/components/locale-provider';
 import { requestKaspiPayment, setRenewal, startCardCheckout, type BillingActionState } from '@/actions/billing';
+import { uploadKaspiReceipt, type ReceiptActionState } from '@/actions/billing-receipts';
 import { trackEvent } from '@/lib/analytics-events';
 import { isMessageKey } from '@/lib/i18n/messages';
 import type { PaidPlanId } from '@/lib/billing-plans';
@@ -43,13 +44,13 @@ export function PlanPayButtons({ plan, card, kaspi }: { plan: PaidPlanId; card: 
       <span>{redirecting ? t('pricing.redirecting') : t('pricing.payCard')}</span>
     </button>}
     {kaspi && <button className="ghost-button plan-kaspi" type="button" onClick={payWithKaspi} disabled={pending || redirecting}>{t('pricing.payKaspi')}</button>}
-    {result?.reference && result.amountKzt ? <KaspiInstructions key={result.reference} reference={result.reference} amountKzt={result.amountKzt} url={result.url} openQr /> : null}
+    {result?.reference && result.amountKzt ? <KaspiInstructions key={result.reference} reference={result.reference} requestId={result.requestId} amountKzt={result.amountKzt} url={result.url} openQr /> : null}
     {error && <p className="auth-message error" role="alert">{error}</p>}
   </div>;
 }
 
 /** Kaspi request: the reference code inline, and the Kaspi QR in a modal over the page. */
-export function KaspiInstructions({ reference, amountKzt, url, openQr = false }: { reference: string; amountKzt: number; url?: string | null; openQr?: boolean }) {
+export function KaspiInstructions({ reference, requestId, amountKzt, url, openQr = false }: { reference: string; requestId?: string | null; amountKzt: number; url?: string | null; openQr?: boolean }) {
   const { t } = useI18n();
   const [qrOpen, setQrOpen] = useState(openQr);
   return <div className="kaspi-request" role="status">
@@ -58,11 +59,35 @@ export function KaspiInstructions({ reference, amountKzt, url, openQr = false }:
     <code>{reference}</code>
     <button className="ghost-button" type="button" onClick={() => setQrOpen(true)}>{t('pricing.kaspiShowQr')}</button>
     {url && <a className="landing-login" href={url} target="_blank" rel="noopener noreferrer">{t('pricing.kaspiOpen')}</a>}
-    {qrOpen && <KaspiQrDialog reference={reference} amountKzt={amountKzt} url={url} close={() => setQrOpen(false)} />}
+    {requestId && <ReceiptForm requestId={requestId} />}
+    {qrOpen && <KaspiQrDialog reference={reference} requestId={requestId} amountKzt={amountKzt} url={url} close={() => setQrOpen(false)} />}
   </div>;
 }
 
-function KaspiQrDialog({ reference, amountKzt, url, close }: { reference: string; amountKzt: number; url?: string | null; close: () => void }) {
+const receiptAccept = 'image/jpeg,image/png,image/webp,application/pdf';
+
+/** Step 2 of a Kaspi payment: the user uploads the transfer receipt so the operator can find the payment. */
+export function ReceiptForm({ requestId }: { requestId: string }) {
+  const { t, tm } = useI18n();
+  const [state, action, pending] = useActionState<ReceiptActionState, FormData>(uploadKaspiReceipt, {});
+  const error = state.error ? tm(isMessageKey(state.error) ? state.error : 'msg.billing.receiptFailed') : null;
+  return <form className="kaspi-receipt" action={action}>
+    <b>{t('pricing.receiptTitle')}</b>
+    <p>{t('pricing.receiptHint')}</p>
+    <input type="hidden" name="requestId" value={requestId} />
+    <label>{t('pricing.receiptFile')}
+      <input type="file" name="file" accept={receiptAccept} required />
+    </label>
+    <label>{t('pricing.receiptComment')}
+      <textarea name="comment" maxLength={500} rows={2} />
+    </label>
+    <button className="ghost-button" type="submit" disabled={pending}>{pending ? t('pricing.receiptSending') : t('pricing.receiptSubmit')}</button>
+    {state.ok && !error && <p className="auth-message success" role="status">{t('pricing.receiptSent')}</p>}
+    {error && <p className="auth-message error" role="alert">{error}</p>}
+  </form>;
+}
+
+function KaspiQrDialog({ reference, requestId, amountKzt, url, close }: { reference: string; requestId?: string | null; amountKzt: number; url?: string | null; close: () => void }) {
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -78,6 +103,8 @@ function KaspiQrDialog({ reference, amountKzt, url, close }: { reference: string
       <p>{t('pricing.kaspiScan', { amount: formatKzt(amountKzt) })}</p>
       <code>{reference}</code>
       <p className="kaspi-dialog-note">{t('pricing.kaspiAfter')}</p>
+      {/* Step 2 right after the transfer, without closing the QR window. */}
+      {requestId && <ReceiptForm requestId={requestId} />}
       <div className="kaspi-dialog-actions">
         {url && <a className="cta" href={url} target="_blank" rel="noopener noreferrer"><span>{t('pricing.kaspiOpen')}</span></a>}
         <button className="ghost-button" type="button" onClick={close} autoFocus>{t('pricing.kaspiClose')}</button>

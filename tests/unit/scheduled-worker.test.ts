@@ -17,6 +17,17 @@ test('drains backlog in round-robin order and respects each queue cap', async ()
   expect(result).toMatchObject({ started: 6, confirmed: 6, failed: 0 });
 });
 
+test('a queue-specific maxItems overrides the drain-wide cap', async () => {
+  const result = await drainScheduledWorkers({
+    deadlineAt: 10_000, now: () => 0, maxItemsPerQueue: 2,
+    queues: [
+      { name: 'media_cleanup', reserveMs: 1, runOne: async () => 'completed' },
+      { name: 'generation', reserveMs: 1, maxItems: 5, runOne: async () => 'completed' },
+    ],
+  });
+  expect(result.queues).toMatchObject({ media_cleanup: { started: 2 }, generation: { started: 5 } });
+});
+
 test('does not start a new item when remaining time is below its reserve', async () => {
   let now = 0;
   let generationStarted = false;

@@ -26,8 +26,8 @@ begin
     raise exception 'Security definer function is callable by anon or lacks fixed search_path';
   end if;
 
-  if exists (select 1 from storage.buckets where id in ('avatars','project-media') and public)
-      or (select count(*) from storage.buckets where id in ('avatars','project-media')) <> 2 then
+  if exists (select 1 from storage.buckets where id in ('avatars','project-media','billing-receipts') and public)
+      or (select count(*) from storage.buckets where id in ('avatars','project-media','billing-receipts')) <> 3 then
     raise exception 'Expected private Storage buckets absent or public';
   end if;
 end $$;

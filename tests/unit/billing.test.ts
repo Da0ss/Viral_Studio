@@ -47,20 +47,39 @@ describe('plan catalogue', () => {
 
 describe('billing helpers', () => {
   afterEach(() => vi.unstubAllEnvs());
-  it('recognises operators case-insensitively', () => {
+  const adminId = '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed';
+  const confirmed = (email: string, id = adminId) => ({ id, email, email_confirmed_at: '2026-12-01T00:00:00Z' });
+  const stubAdmins = () => {
+    vi.stubEnv('BILLING_ADMIN_USER_IDS', ` ${adminId.toUpperCase()} , not-a-uuid, `);
     vi.stubEnv('BILLING_ADMIN_EMAILS', ' Owner@Example.com , second@example.com');
-    const confirmed = (email: string) => ({ email, email_confirmed_at: '2026-12-01T00:00:00Z' });
+  };
+  it('requires both a matching user id and a matching email', () => {
+    stubAdmins();
     expect(isBillingAdmin(confirmed('owner@example.com'))).toBe(true);
     expect(isBillingAdmin(confirmed('OWNER@example.com'))).toBe(true);
     expect(isBillingAdmin(confirmed('other@example.com'))).toBe(false);
+    expect(isBillingAdmin(confirmed('owner@example.com', '2b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed'))).toBe(false);
     expect(isBillingAdmin(null)).toBe(false);
-    expect(isBillingAdmin({ email: null, email_confirmed_at: '2026-12-01T00:00:00Z' })).toBe(false);
+    expect(isBillingAdmin({ id: adminId, email: null, email_confirmed_at: '2026-12-01T00:00:00Z' })).toBe(false);
+  });
+  it('matches the user id case-insensitively', () => {
+    stubAdmins();
+    expect(isBillingAdmin(confirmed('owner@example.com', adminId.toUpperCase()))).toBe(true);
+  });
+  it('fails closed when an allowlist is empty or has no valid UUIDs', () => {
+    vi.stubEnv('BILLING_ADMIN_EMAILS', 'owner@example.com');
+    expect(isBillingAdmin(confirmed('owner@example.com'))).toBe(false);
+    vi.stubEnv('BILLING_ADMIN_USER_IDS', 'not-a-uuid');
+    expect(isBillingAdmin({ id: 'not-a-uuid', email: 'owner@example.com', email_confirmed_at: '2026-12-01T00:00:00Z' })).toBe(false);
+    vi.stubEnv('BILLING_ADMIN_USER_IDS', adminId);
+    vi.stubEnv('BILLING_ADMIN_EMAILS', '');
+    expect(isBillingAdmin(confirmed('owner@example.com'))).toBe(false);
   });
   it('refuses an operator email that is not confirmed', () => {
-    vi.stubEnv('BILLING_ADMIN_EMAILS', 'owner@example.com');
-    expect(isBillingAdmin({ email: 'owner@example.com', email_confirmed_at: null })).toBe(false);
-    expect(isBillingAdmin({ email: 'owner@example.com', email_confirmed_at: undefined })).toBe(false);
-    expect(isBillingAdmin({ email: 'owner@example.com' })).toBe(false);
+    stubAdmins();
+    expect(isBillingAdmin({ id: adminId, email: 'owner@example.com', email_confirmed_at: null })).toBe(false);
+    expect(isBillingAdmin({ id: adminId, email: 'owner@example.com', email_confirmed_at: undefined })).toBe(false);
+    expect(isBillingAdmin({ id: adminId, email: 'owner@example.com' })).toBe(false);
   });
   it('uses only https Kaspi links', () => {
     vi.stubEnv('KASPI_PAY_URL', 'https://pay.kaspi.kz/pay/abc');

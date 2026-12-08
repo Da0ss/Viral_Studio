@@ -8,7 +8,7 @@ do $$ begin
     or not has_table_privilege('service_role','private.billing_subscriptions','SELECT') then raise exception 'Billing table privileges wrong'; end if;
   if has_function_privilege('authenticated','public.billing_apply_stripe_subscription(uuid,text,text,text,text,timestamptz,timestamptz,boolean,timestamptz)','EXECUTE')
     or has_function_privilege('authenticated','public.billing_approve_manual_request(uuid,text)','EXECUTE')
-    or has_function_privilege('authenticated','public.billing_reject_manual_request(uuid,text)','EXECUTE')
+    or has_function_privilege('authenticated','public.billing_reject_manual_request(uuid,text,text)','EXECUTE')
     or has_function_privilege('authenticated','public.billing_list_pending_requests()','EXECUTE')
     or has_function_privilege('authenticated','public.billing_get_subscription(uuid)','EXECUTE')
     or not has_function_privilege('service_role','public.billing_approve_manual_request(uuid,text)','EXECUTE')

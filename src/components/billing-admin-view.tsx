@@ -1,12 +1,17 @@
 import Link from 'next/link';
+import type { Route } from 'next';
 import type { MessageKey } from '@/lib/i18n/messages';
 import type { BillingNoticeKind } from '@/lib/billing-notice';
 import { approveKaspiRequest, rejectKaspiRequest, undoKaspiDecision } from '@/actions/billing';
 
-export interface PendingRequest { id: string; reference: string; user_email: string | null; plan: string; amount_kzt: number; created_at: string }
-export interface Decision extends Omit<PendingRequest, 'created_at'> {
+export interface PendingRequest { id: string; reference: string; user_email: string | null; plan: string; amount_kzt: number; created_at: string;
+  receipt_count: number; last_receipt_id: string | null; last_comment: string | null; purged_count?: number }
+export interface Decision extends Omit<PendingRequest, 'created_at' | 'receipt_count' | 'last_receipt_id' | 'last_comment' | 'purged_count'> {
   status: 'approved' | 'rejected'; decided_at: string; decided_by: string | null; period_end: string | null; can_undo: boolean;
 }
+
+export interface InboxItem { id: string; reference: string; user_email: string | null; plan: string; amount_kzt: number; status: 'pending' | 'approved' | 'rejected';
+  needs_info: boolean; unread_count: number; last_user_message_at: string | null; last_message_at: string | null }
 
 export interface SubscriptionConflict {
   id: string; user_id: string; user_email: string | null; existing_provider: 'stripe' | 'kaspi'; existing_subscription_id: string;
@@ -15,17 +20,21 @@ export interface SubscriptionConflict {
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
-function RequestForm({ action, request, className, label }: { action: (form: FormData) => Promise<void>; request: { id: string; reference: string }; className: string; label: string }) {
+/** One operator button as a form. `reasonLabel` adds the optional rejection reason that the user will see. */
+export function RequestForm({ action, request, className, label, reasonLabel }: { action: (form: FormData) => Promise<void>; request: { id: string; reference: string }; className: string; label: string; reasonLabel?: string }) {
   return <form action={action}>
     <input type="hidden" name="requestId" value={request.id} />
     <input type="hidden" name="reference" value={request.reference} />
+    {reasonLabel && <label className="billing-reject-reason">{reasonLabel}
+      <textarea name="reason" rows={2} maxLength={500} />
+    </label>}
     <button className={className} type="submit">{className === 'cta' ? <span>{label}</span> : label}</button>
   </form>;
 }
 
 /** /admin/billing: pending Kaspi requests, the result notice with undo, and recent decisions. */
-export function BillingAdminView({ t, locale, requests, decisions, error, recentFailed, conflicts, conflictsFailed, notice }: {
-  t: Translate; locale: string; requests: PendingRequest[]; decisions: Decision[]; error: boolean; recentFailed: boolean; conflicts: SubscriptionConflict[]; conflictsFailed: boolean;
+export function BillingAdminView({ t, locale, inbox, inboxFailed, requests, decisions, error, recentFailed, conflicts, conflictsFailed, notice }: {
+  t: Translate; locale: string; inbox: InboxItem[]; inboxFailed: boolean; requests: PendingRequest[]; decisions: Decision[]; error: boolean; recentFailed: boolean; conflicts: SubscriptionConflict[]; conflictsFailed: boolean;
   notice: { kind: BillingNoticeKind; reference: string } | null;
 }) {
   const format = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
@@ -42,6 +51,8 @@ export function BillingAdminView({ t, locale, requests, decisions, error, recent
     : notice.kind === 'undone' ? t('admin.billing.undone', { reference: notice.reference })
     : notice.kind === 'undoBlocked' ? t('msg.billing.undoBlocked', { reference: notice.reference })
     : notice.kind === 'cardActive' ? t('msg.billing.cardActive', { reference: notice.reference })
+    : notice.kind === 'rateLimited' ? t('msg.billing.rateLimited', { reference: notice.reference })
+    : notice.kind === 'reasonTooLong' ? t('msg.billing.rejectReasonBad', { reference: notice.reference })
     : t('msg.billing.decisionFailed', { reference: notice.reference });
   const noticeOk = notice && ['approved', 'rejected', 'undone'].includes(notice.kind);
   const noticeUndo = notice && (notice.kind === 'approved' || notice.kind === 'rejected') && noticeDecision?.can_undo ? noticeDecision : null;
@@ -57,15 +68,39 @@ export function BillingAdminView({ t, locale, requests, decisions, error, recent
         <Link className="text-button" href="/admin/billing">{t('admin.billing.dismiss')}</Link>
       </div>
     </div>}
+    <section className="billing-recent" aria-labelledby="billing-inbox-title">
+      <h2 id="billing-inbox-title">{t('admin.billing.inbox')}</h2>
+      <p className="subtitle">{t('admin.billing.inboxHint')}</p>
+      {inboxFailed && <p className="auth-message error" role="alert">{t('msg.billing.unavailable')}</p>}
+      {!inboxFailed && !inbox.length && <p role="status">{t('admin.billing.inboxEmpty')}</p>}
+      <div className="migration-list">
+        {inbox.map(item => <article key={item.id}>
+          <b>{item.reference} · {kzt(item.amount_kzt)} ₸ · {planName(item.plan)}
+            {item.unread_count > 0 && <span className="billing-badge unread">{t('admin.billing.unreadBadge', { count: item.unread_count })}</span>}
+            {item.needs_info && <span className="billing-badge">{t('admin.billing.needsInfo')}</span>}
+          </b>
+          <span>{item.user_email ?? '—'} · {t(item.status === 'approved' ? 'admin.billing.statusApproved' : item.status === 'rejected' ? 'admin.billing.statusRejected' : 'admin.billing.statusPending')}
+            {(item.last_user_message_at ?? item.last_message_at) ? ` · ${format.format(new Date((item.last_user_message_at ?? item.last_message_at)!))}` : ''}</span>
+          <Link className="text-button" href={`/admin/billing/requests/${item.id}` as Route}>{t('admin.billing.openRequest')}</Link>
+        </article>)}
+      </div>
+    </section>
     {error && <p className="auth-message error" role="alert">{t('msg.billing.unavailable')}</p>}
     {!error && !requests.length && <p role="status">{t('admin.billing.empty')}</p>}
     <div className="migration-list">
       {requests.map(request => <article key={request.id}>
         <b>{request.reference} · {kzt(request.amount_kzt)} ₸ · {planName(request.plan)}</b>
         <span>{request.user_email ?? '—'} · {format.format(new Date(request.created_at))}</span>
+        <span className="billing-receipt">
+          {request.last_receipt_id
+            ? <>{t('admin.billing.receiptCount', { count: request.receipt_count })} · <a href={`/admin/billing/receipt/${request.last_receipt_id}`} target="_blank" rel="noopener noreferrer">{t('admin.billing.receiptOpen')}</a></>
+            : request.purged_count ? t('billing.receiptPurged') : t('admin.billing.receiptNone')}
+        </span>
+        {request.last_comment && <span>{t('admin.billing.receiptComment')}: {request.last_comment}</span>}
+        <Link className="text-button" href={`/admin/billing/requests/${request.id}` as Route}>{t('admin.billing.openRequest')}</Link>
         <div className="billing-actions">
           <RequestForm action={approveKaspiRequest} request={request} className="cta" label={t('admin.billing.approve')} />
-          <RequestForm action={rejectKaspiRequest} request={request} className="ghost-button" label={t('admin.billing.reject')} />
+          <RequestForm action={rejectKaspiRequest} request={request} className="ghost-button" label={t('admin.billing.reject')} reasonLabel={t('admin.billing.rejectReason')} />
         </div>
       </article>)}
     </div>

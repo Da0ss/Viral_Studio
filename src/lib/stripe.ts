@@ -2,10 +2,10 @@ import 'server-only';
 
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { getPlan, isPaidPlan, type PaidPlanId } from '@/lib/billing-plans';
+import { isUuid } from '@/lib/uuid';
 
 // Minimal Stripe REST client (no SDK): Checkout Sessions, Subscriptions and webhook signatures.
 const apiBase = 'https://api.stripe.com/v1';
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function isStripeConfigured() {
   return /^sk_(test|live)_[A-Za-z0-9]+$/.test(process.env.STRIPE_SECRET_KEY ?? '');
@@ -112,7 +112,7 @@ export function subscriptionToApplyArgs(subscription: StripeSubscription, eventA
   // Since API version 2025-03-31 the billing period lives on the subscription item.
   const start = subscription.current_period_start ?? item?.current_period_start;
   const end = subscription.current_period_end ?? item?.current_period_end;
-  if (!userId || !uuidPattern.test(userId) || !isPaidPlan(plan) || !statuses.has(subscription.status)) return null;
+  if (!userId || !isUuid(userId) || !isPaidPlan(plan) || !statuses.has(subscription.status)) return null;
   if (!customer || !/^cus_[A-Za-z0-9]{1,100}$/.test(customer) || !/^sub_[A-Za-z0-9]{1,100}$/.test(subscription.id)) return null;
   if (!start || !end || end <= start) return null;
   return {
