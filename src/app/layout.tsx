@@ -41,8 +41,13 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         </LocaleProvider>
         <GoogleAnalytics />
         <AnalyticsEventFlush />
-        <Analytics />
-        <SpeedInsights />
+        {/* Vercel serves these scripts only on its own deployments; elsewhere the request returns HTML. */}
+        {process.env.VERCEL === '1' && (
+          <>
+            <Analytics />
+            <SpeedInsights />
+          </>
+        )}
       </body>
     </html>
   );
