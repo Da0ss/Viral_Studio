@@ -36,23 +36,41 @@ try {
   const metadata = execFileSync('git', ['cat-file', '--batch-check'], {
     cwd, input: objects.join('\n') + '\n', maxBuffer: 32 * 1024 * 1024,
   }).toString().trim().split('\n').map(line => line.split(' '));
-  const blobIds = metadata.filter(([, type, size]) => {
+  const blobList = metadata.filter(([, type, size]) => {
     if (type === 'blob' && Number(size) > 16 * 1024 * 1024) throw new Error('History blob exceeds audit size limit');
     return type === 'blob';
-  }).map(([oid]) => oid);
-  const batch = execFileSync('git', ['cat-file', '--batch'], {
-    cwd, input: blobIds.join('\n') + '\n', maxBuffer: 32 * 1024 * 1024,
-  });
-  let offset = 0;
-  for (const oid of blobIds) {
-    const newline = batch.indexOf(10, offset);
-    const [returnedOid, type, sizeText] = batch.subarray(offset, newline).toString().split(' ');
-    const size = Number(sizeText);
-    if (newline < offset || returnedOid !== oid || type !== 'blob' || !Number.isSafeInteger(size)) throw new Error('Invalid Git batch response');
-    offset = newline + 1;
-    inspect(batch.subarray(offset, offset + size), `history blob ${oid.slice(0, 12)}`);
-    offset += size + 1;
-    blobs++;
+  }).map(([oid, , size]) => ({ oid, size: Number(size) }));
+  // Read history in bounded chunks: one buffer for all blobs overflows maxBuffer as history grows.
+  const chunkLimit = 16 * 1024 * 1024;
+  const chunks = [];
+  let chunk = [];
+  let chunkBytes = 0;
+  for (const blob of blobList) {
+    if (chunk.length && chunkBytes + blob.size > chunkLimit) {
+      chunks.push(chunk);
+      chunk = [];
+      chunkBytes = 0;
+    }
+    chunk.push(blob);
+    chunkBytes += blob.size;
+  }
+  if (chunk.length) chunks.push(chunk);
+  for (const part of chunks) {
+    const partBytes = part.reduce((sum, blob) => sum + blob.size, 0);
+    const batch = execFileSync('git', ['cat-file', '--batch'], {
+      cwd, input: part.map(blob => blob.oid).join('\n') + '\n', maxBuffer: partBytes + part.length * 128 + 1024,
+    });
+    let offset = 0;
+    for (const { oid } of part) {
+      const newline = batch.indexOf(10, offset);
+      const [returnedOid, type, sizeText] = batch.subarray(offset, newline).toString().split(' ');
+      const size = Number(sizeText);
+      if (newline < offset || returnedOid !== oid || type !== 'blob' || !Number.isSafeInteger(size)) throw new Error('Invalid Git batch response');
+      offset = newline + 1;
+      inspect(batch.subarray(offset, offset + size), `history blob ${oid.slice(0, 12)}`);
+      offset += size + 1;
+      blobs++;
+    }
   }
   const paths = git('ls-files', '-z', '--cached', '--others', '--exclude-standard').toString().split('\0').filter(Boolean);
   for (const path of paths) {
