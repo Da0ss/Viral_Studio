@@ -1,5 +1,6 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
+import { isUuid } from '@/lib/uuid';
 
 export const generationPageSize = 20;
 export const generationStatusFilters = ['queued', 'running', 'completed', 'failed', 'cancelled', 'uncertain'] as const;
@@ -10,14 +11,13 @@ export interface GenerationListItem {
   prompt: string; assetId: string | null; created_at: string; completed_at: string | null;
 }
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const first = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] : value;
 
 export function parseGenerationFilters(params: Record<string, string | string[] | undefined>): GenerationFilters {
   const page = first(params.page); const project = first(params.project); const status = first(params.status);
   return {
     page: /^\d+$/.test(page ?? '') ? Math.min(10000, Math.max(1, Number(page))) : 1,
-    projectId: project && uuid.test(project) ? project : null,
+    projectId: project && isUuid(project) ? project : null,
     status: generationStatusFilters.includes(status as GenerationStatusFilter) ? status as GenerationStatusFilter : null,
   };
 }

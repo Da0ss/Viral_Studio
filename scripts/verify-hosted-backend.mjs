@@ -59,8 +59,6 @@ async function main() {
   await request('Guest generation enqueue', new URL('/api/generate-video', app), { method: 'POST' }, [401, 403, 503]);
   await request('Worker endpoint without credential', new URL('/api/internal/workers', app), {}, [401, 503]);
   await request('Worker metrics without credential', new URL('/api/internal/worker-metrics', app), {}, [401, 503]);
-  await request('Cleanup endpoint without credential', new URL('/api/internal/media-cleanup', app), { method: 'POST' }, [401, 503]);
-  await request('Upload reconcile without credential', new URL('/api/internal/media-upload-reconcile', app), { method: 'POST' }, [401, 503]);
 
   console.log('Read-only probes finished. No authentication, database writes, Storage objects, or provider calls were attempted.');
 }

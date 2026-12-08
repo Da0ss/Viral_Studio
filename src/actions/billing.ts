@@ -4,22 +4,17 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getAppUrl } from '@/lib/supabase/config';
-import { getSiteUrl } from '@/lib/site';
+import { appOrigin } from '@/lib/site';
 import { getBillingStatus, getKaspiPayUrl } from '@/lib/billing';
 import { sendRequestEmailNow } from '@/lib/billing-email-adapter';
 import { getBillingAdminAccess } from '@/lib/billing-admin-auth';
 import { isPaidPlan } from '@/lib/billing-plans';
 import { billingNoticePath, isKaspiReference, maxRejectReasonLength, type BillingNoticeKind } from '@/lib/billing-notice';
 import { createCheckoutSession, isStripeConfigured, setSubscriptionCancelAtPeriodEnd, subscriptionToApplyArgs } from '@/lib/stripe';
+import { isUuid } from '@/lib/uuid';
 
 export type BillingActionState = { error?: string; url?: string; reference?: string; requestId?: string; amountKzt?: number; ok?: boolean };
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-function appOrigin() {
-  try { return getAppUrl(); } catch { return getSiteUrl(); }
-}
 
 async function currentUser() {
   const supabase = await createClient({ requestTimeoutMs: 8_000 });
@@ -54,6 +49,9 @@ export async function requestKaspiPayment(plan: string): Promise<BillingActionSt
     if (!user) return { error: 'msg.auth.sessionExpired' };
     const { data, error } = await supabase.rpc('create_manual_payment_request', { requested_plan: plan });
     const row = Array.isArray(data) ? data[0] : data;
+    if (error?.code === 'P0001' && String(error.message).startsWith('Pending payment request already has a receipt')) {
+      return { error: 'msg.billing.kaspiPlanLocked' };
+    }
     if (error || !row?.reference) return { error: 'msg.billing.kaspiFailed' };
     revalidatePath('/pricing');
     return { reference: String(row.reference), requestId: row.id ? String(row.id) : undefined, amountKzt: Number(row.amount_kzt), url: getKaspiPayUrl() ?? undefined };
@@ -99,7 +97,7 @@ async function operatorDecision(form: FormData, rpc: OperatorRpc, done: BillingN
   const id = String(form.get('requestId') ?? '');
   const reference = String(form.get('reference') ?? '');
   const operator = await requireAdmin();
-  if (!operator || !uuidPattern.test(id) || !isKaspiReference(reference)) redirect('/admin/billing');
+  if (!operator || !isUuid(id) || !isKaspiReference(reference)) redirect('/admin/billing');
   // Optional rejection reason: the database stores it with the decision and shows it to the user.
   const reason = rpc === 'billing_reject_manual_request' ? String(form.get('reason') ?? '').trim() : '';
   if (reason.length > maxRejectReasonLength) redirect(billingNoticePath('reasonTooLong', reference));

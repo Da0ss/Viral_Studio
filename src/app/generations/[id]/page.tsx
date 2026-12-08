@@ -7,12 +7,13 @@ import { getCurrentProfile } from '@/lib/profile';
 import { translate } from '@/lib/i18n/messages';
 import { videoModels } from '@/lib/video-models';
 import { mediaStoragePath as mediaPath } from '@/lib/media-path';
+import { isUuid } from '@/lib/uuid';
 
 const legacyLtxModel = 'Lightricks/LTX-Video-0.9.7-distilled';
 
 export default async function GenerationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) notFound();
+  if (!isUuid(id)) notFound();
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) redirect(`/login?next=${encodeURIComponent(`/generations/${id}`)}`);

@@ -5,7 +5,7 @@ import { parseEnv } from 'node:util';
 const local = parseEnv(await readFile('.env.worker-verification.local', 'utf8'));
 const base = new URL(local.HOSTED_APP_BASE_URL);
 if (base.protocol !== 'https:') throw new Error('Expected HTTPS deployment');
-for (const key of ['CRON_SECRET', 'MEDIA_CLEANUP_SECRET', 'MEDIA_UPLOAD_RECONCILE_SECRET']) {
+for (const key of ['CRON_SECRET']) {
   if (!/^[0-9a-f]{64}$/.test(local[key] ?? '')) throw new Error(`Invalid ${key} configuration`);
 }
 const cases = [
@@ -13,8 +13,6 @@ const cases = [
   ['metrics_wrong', '/api/internal/worker-metrics', 'GET', 'incorrect-test-credential', 401],
   ['metrics_authorized', '/api/internal/worker-metrics', 'GET', local.CRON_SECRET, 200],
   ['workers_disabled', '/api/internal/workers', 'GET', local.CRON_SECRET, 503],
-  ['cleanup_disabled', '/api/internal/media-cleanup', 'POST', local.MEDIA_CLEANUP_SECRET, 503],
-  ['reconcile_disabled', '/api/internal/media-upload-reconcile', 'POST', local.MEDIA_UPLOAD_RECONCILE_SECRET, 503],
 ];
 const observations = [];
 try {

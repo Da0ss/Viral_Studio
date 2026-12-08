@@ -16,7 +16,6 @@ export const receiptFormats = {
   'application/pdf': 'pdf',
 } as const satisfies Partial<Record<MediaMime, string>>;
 export type ReceiptMime = keyof typeof receiptFormats;
-export const receiptMimes = Object.keys(receiptFormats) as ReceiptMime[];
 
 export function isReceiptMime(value: string): value is ReceiptMime {
   return Object.hasOwn(receiptFormats, value);

@@ -46,13 +46,9 @@ including response-body consumption, and preserves caller cancellation. A real
 loopback HTTP test verifies a body stalled after headers is aborted. Timeout is
 not proof of server-side cancellation: ambiguous deletion still needs idempotent
 reclaim and immutable paths; process pauses and privileged writes remain risks.
-`POST /api/internal/media-cleanup` is the machine entry point, disabled unless
-MEDIA_CLEANUP_ENABLED=true. It requires Authorization: Bearer with a separate
-cryptographically random 32-byte lowercase hex MEDIA_CLEANUP_SECRET; never reuse
-the service key or put the token in a URL/client configuration. Responses are
-no-store and omit paths, ids and exception details. One request handles one item;
-the daily fallback scheduler is not yet deployed. maxDuration=120 is declared but host support
-must be verified. The exact proxy exception is covered by boundary tests.
+The queue runs only through `GET /api/internal/workers` (Bearer `CRON_SECRET`), disabled unless
+MEDIA_CLEANUP_ENABLED=true. Responses are no-store and omit paths, ids and exception details.
+The exact proxy exception is covered by boundary tests.
 Do not enable it until hosted acceptance and controlled Storage writes are verified.
 The media action now deletes metadata and triggers an outbox snapshot in the same
 database transaction. Its cleanup worker atomically claims paths with lease
@@ -72,14 +68,12 @@ plus grace. File bytes go directly from the browser to the private Storage
 bucket through the signed capability, avoiding the function-host request-size
 limit.
 
-`POST /api/internal/media-upload-reconcile` claims intents only after persisted
+The reconcile queue (run by `GET /api/internal/workers`) claims intents only after persisted
 token expiry plus grace and an expired lease, retires the path, removes
 unreferenced bytes and fences the acknowledgement. Failures remain claimable
 with bounded backoff.
-This worker has separate `MEDIA_UPLOAD_RECONCILE_SECRET` and
-`MEDIA_UPLOAD_RECONCILE_ENABLED` settings and requires an external scheduler.
-It is local only and must remain disabled until hosted concurrency and Storage
-HTTP acceptance pass.
+It is controlled by `MEDIA_UPLOAD_RECONCILE_ENABLED`, is local only and must remain
+disabled until hosted concurrency and Storage HTTP acceptance pass.
 
 ## Generation lifecycle (local implementation; hosted acceptance pending)
 

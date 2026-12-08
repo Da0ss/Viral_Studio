@@ -5,10 +5,10 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getBillingAdminAccess } from '@/lib/billing-admin-auth';
+import { isUuid } from '@/lib/uuid';
 
 export type MessageActionState = { error?: string; ok?: boolean };
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const maxMessageLength = 2000;
 
 // Database refusals of billing_add_user_message, by SQLSTATE.
@@ -23,7 +23,7 @@ const userErrors: Record<string, string> = {
 export async function sendUserMessage(_previous: MessageActionState, form: FormData): Promise<MessageActionState> {
   const requestId = String(form.get('requestId') ?? '');
   const body = String(form.get('body') ?? '').trim();
-  if (!uuidPattern.test(requestId) || !body || body.length > maxMessageLength) return { error: 'msg.billing.messageBad' };
+  if (!isUuid(requestId) || !body || body.length > maxMessageLength) return { error: 'msg.billing.messageBad' };
   try {
     const supabase = await createClient({ requestTimeoutMs: 8_000 });
     const { data: { user }, error: userError } = await supabase.auth.getUser();
@@ -53,7 +53,7 @@ export async function sendOperatorMessage(form: FormData): Promise<void> {
   const body = String(form.get('body') ?? '').trim();
   const askInfo = form.get('askInfo') === 'on';
   const access = await getBillingAdminAccess();
-  if (access.status !== 'ok' || !uuidPattern.test(requestId)) redirect('/admin/billing');
+  if (access.status !== 'ok' || !isUuid(requestId)) redirect('/admin/billing');
   const page = `/admin/billing/requests/${requestId}`;
   if (!body || body.length > maxMessageLength) redirect(`${page}?msg=failed`);
   let notice = 'sent';

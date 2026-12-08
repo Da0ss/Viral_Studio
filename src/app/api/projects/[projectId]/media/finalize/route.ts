@@ -59,7 +59,8 @@ export async function POST(request: Request, context: { params: Promise<{ projec
     reader.releaseLock();
     const bodyBytes = new Uint8Array(length); let offset = 0;
     for (const chunk of chunks) { bodyBytes.set(chunk, offset); offset += chunk.byteLength; }
-    const body = JSON.parse(new TextDecoder().decode(bodyBytes));
+    let body: unknown;
+    try { body = JSON.parse(new TextDecoder().decode(bodyBytes)); } catch { return reply('msg.common.badRequest', 400); }
     const input = z.object({ intentId: z.string().uuid(), leaseToken: z.string().uuid() }).strict().safeParse(body);
     if (!input.success) return reply('msg.common.badRequest', 400);
     const supabase = await createClient({ requestTimeoutMs: 20_000 });

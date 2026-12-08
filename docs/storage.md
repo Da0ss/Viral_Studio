@@ -45,14 +45,12 @@ its key in session storage and checks status before replaying.
 Project media uses a 1 GiB default logical quota covering assets, versions,
 active upload reservations and generation output reservations. Quota
 checks/reservations serialize by project in
-Postgres; only service_role can override a project's cap. `POST
-/api/internal/media-upload-reconcile` is a separate, disabled-by-default worker
-endpoint. It claims an intent only after persisted signed-token expiry plus a
+Postgres; only service_role can override a project's cap. The
+upload-reconcile queue (run by `GET /api/internal/workers`) is disabled by default. It claims an intent only after persisted signed-token expiry plus a
 one-hour grace (or the initial no-token reservation grace), and an expired
 lease. It retires the immutable path, removes its unreferenced object, and
-acknowledges or retries under a token-fenced lease. Configure a separate
-random 32-byte hex `MEDIA_UPLOAD_RECONCILE_SECRET`, set
-`MEDIA_UPLOAD_RECONCILE_ENABLED=true`, and provide an external scheduler before
+acknowledges or retries under a token-fenced lease. Set
+`MEDIA_UPLOAD_RECONCILE_ENABLED=true` and keep the cron on `/api/internal/workers` before
 expecting abandoned objects to be reclaimed. This remains local until hosted
 Storage transfer/finalization and concurrent acceptance pass.
 

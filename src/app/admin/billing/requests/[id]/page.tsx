@@ -4,11 +4,11 @@ import { getBillingAdminAccess } from '@/lib/billing-admin-auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getServerTranslator } from '@/lib/i18n/server';
 import { BillingAdminRequest, type AdminThreadMessage, type AdminThreadRequest } from '@/components/billing-admin-request';
+import { isUuid } from '@/lib/uuid';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Kaspi', robots: { index: false, follow: false } };
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 // One Kaspi request with its conversation. Same access rules as /admin/billing: not an admin is a 404, an admin without TOTP goes to /admin/mfa.
 export default async function BillingRequestPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ msg?: string | string[] }> }) {
@@ -16,7 +16,7 @@ export default async function BillingRequestPage({ params, searchParams }: { par
   if (access.status === 'denied') notFound();
   if (access.status === 'needs_mfa') redirect('/admin/mfa');
   const [{ t, locale }, { id }, query] = await Promise.all([getServerTranslator(), params, searchParams]);
-  if (!uuidPattern.test(id)) notFound();
+  if (!isUuid(id)) notFound();
   const admin = createAdminClient({ requestTimeoutMs: 8_000 });
   const [thread, messages] = await Promise.all([
     admin.rpc('billing_get_thread', { target_request: id }),

@@ -6,10 +6,10 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import {
   buildReceiptPath, hasReceiptSignature, isReceiptMime, maxReceiptBytes, maxReceiptCommentLength, receiptBucket,
 } from '@/lib/billing-receipt';
+import { isUuid } from '@/lib/uuid';
 
 export type ReceiptActionState = { error?: string; ok?: boolean };
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 // Database refusals of billing_add_receipt, by SQLSTATE.
 const rpcErrors: Record<string, string> = {
@@ -30,7 +30,7 @@ export async function uploadKaspiReceipt(_previous: ReceiptActionState, form: Fo
   const file = form.get('file');
   const rawComment = form.get('comment');
   const comment = typeof rawComment === 'string' ? rawComment.trim() : '';
-  if (!uuidPattern.test(requestId) || !(file instanceof File) || file.size <= 0 || comment.length > maxReceiptCommentLength) return { error: 'msg.billing.receiptBad' };
+  if (!isUuid(requestId) || !(file instanceof File) || file.size <= 0 || comment.length > maxReceiptCommentLength) return { error: 'msg.billing.receiptBad' };
   if (file.size > maxReceiptBytes) return { error: 'msg.billing.receiptTooLarge' };
   if (!isReceiptMime(file.type)) return { error: 'msg.billing.receiptBad' };
   const mime = file.type;

@@ -37,6 +37,25 @@ test('drains each enabled queue fairly and returns redacted structured counts', 
   expect(body.correlationId).toMatch(/^[0-9a-f-]{36}$/);
 });
 
+test('generation drains up to 16 items per run while other queues keep the default cap', async () => {
+  mocks.generation.mockResolvedValue({ claimed: 1, advanced: 1, skipped: 0 });
+  mocks.cleanup.mockResolvedValue('completed'); mocks.reconcile.mockResolvedValue('completed');
+  const response = await GET(new Request('https://app.test/api/internal/workers'));
+  expect(response.status).toBe(200);
+  expect(mocks.generation).toHaveBeenCalledTimes(16);
+  expect(mocks.cleanup).toHaveBeenCalledTimes(4);
+});
+
+test('generation stops being admitted once under 40s of the work budget remains', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(0);
+  mocks.generation.mockImplementation(async () => { vi.setSystemTime(65_000); return { claimed: 1, advanced: 1, skipped: 0 }; });
+  const body = await (await GET(new Request('https://app.test/api/internal/workers'))).json();
+  vi.useRealTimers();
+  expect(mocks.generation).toHaveBeenCalledTimes(1);
+  expect(body.counts.queues.generation).toMatchObject({ started: 1, skippedDeadline: 1 });
+});
+
 test('reports failure generically while allowing other queues to drain', async () => {
   const logs = vi.spyOn(console, 'info').mockImplementation(() => undefined);
   mocks.cleanup.mockRejectedValue(new Error('private secret'));
