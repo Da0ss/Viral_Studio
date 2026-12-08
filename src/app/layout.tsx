@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { Analytics } from '@vercel/analytics/next';
+import { SpeedInsights } from '@vercel/speed-insights/next';
 import '../styles/globals.css';
 import { Header } from '@/components/header';
 import { getCurrentProfile } from '@/lib/profile';
@@ -39,6 +41,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         </LocaleProvider>
         <GoogleAnalytics />
         <AnalyticsEventFlush />
+        <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );
