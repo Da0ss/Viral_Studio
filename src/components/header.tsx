@@ -34,7 +34,7 @@ export function Header({ user, billingAdmin = false }: HeaderProps) {
 
   return (
     <header className="topbar">
-      <Link className="brand" href="/create" aria-label="Viral Studio">
+      <Link className="brand" href="/" aria-label="Viral Studio">
         <b>VIRAL</b><i>/</i><span>Studio</span><em>{t('nav.taglineLine1')}<br />{t('nav.taglineLine2')}</em>
       </Link>
       <nav className="desktop-nav" aria-label={t('nav.main')}>
