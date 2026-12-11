@@ -11,7 +11,21 @@ type PendingInvitation = { id: string; email: string; organization_role: 'admin'
 
 type SectionErrors = { roster?: boolean; invitations?: boolean; projects?: boolean };
 
-export function TeamWorkspace({ organizationId, organizationRole, projects, roster, invitations, canViewOrganizationTeam, canManageOrganizationTeam, manageableProjects, loadErrors = {} }: {
+// New profiles get this placeholder name in the database when sign-up sent none.
+const placeholderNames = new Set(['Пользователь']);
+
+export function memberDisplayName(member: { name: string | null; email: string }) {
+  const name = member.name?.trim() ?? '';
+  return name && !placeholderNames.has(name) ? name : member.email;
+}
+
+function MemberIdentity({ member }: { member: { name: string | null; email: string } }) {
+  const label = memberDisplayName(member);
+  return <><span className="team-avatar" aria-hidden="true">{label.slice(0, 1).toUpperCase()}</span>
+    <div><strong>{label}</strong>{label !== member.email && <small>{member.email}</small>}</div></>;
+}
+
+export function TeamWorkspace({ organizationId, organizationRole, projects, roster, invitations, canViewOrganizationTeam, canManageOrganizationTeam, manageableProjects, loadErrors = {}, currentUserId }: {
   organizationId: string;
   organizationRole: 'owner' | 'admin' | 'member';
   projects: ProjectOption[];
@@ -21,16 +35,19 @@ export function TeamWorkspace({ organizationId, organizationRole, projects, rost
   canManageOrganizationTeam: boolean;
   manageableProjects: ProjectOption[];
   loadErrors?: SectionErrors;
+  currentUserId?: string;
 }) {
   const { t } = useI18n();
   return <div className="team-workspace">
     {canViewOrganizationTeam && <><section className="team-section"><div><small>{t('team.title')}</small><h2>{t('team.access')}</h2></div>
-      {loadErrors.roster ? <LoadError message={t('team.rosterError')} /> : roster.length ? <div className="team-roster">{roster.map((member) => <article className="team-member" key={member.user_id}>
-        <span className="team-avatar" aria-hidden="true">{(member.name || member.email).slice(0, 1).toUpperCase()}</span>
-        <div><strong>{member.name || t('team.noName')}</strong><small>{member.email}</small></div>
-        <span className={`team-role team-role--${member.role}`}>{t(`team.${member.role}`)}</span>
-        {canManageOrganizationTeam && <OrganizationMemberControls organizationId={organizationId} member={member} />}
-      </article>)}</div> : <p>{t('team.rosterEmpty')}</p>}
+      {loadErrors.roster ? <LoadError message={t('team.rosterError')} /> : roster.length ? <div className="team-roster">{roster.map((member) => {
+        // Nobody edits their own access here; the role select already shows the role for everyone else.
+        const editable = canManageOrganizationTeam && member.user_id !== currentUserId;
+        return <article className="team-member" key={member.user_id}>
+          <MemberIdentity member={member} />
+          {editable ? <OrganizationMemberControls organizationId={organizationId} member={member} /> : <span className={`team-role team-role--${member.role}`}>{t(`team.${member.role}`)}</span>}
+        </article>;
+      })}</div> : <p>{t('team.rosterEmpty')}</p>}
     </section>
     <section className="team-section"><div><small>{t('team.newInvite')}</small><h2>{t('team.addMember')}</h2></div>
       {loadErrors.projects && <LoadError message={t('team.projectsError')} />}
@@ -40,7 +57,7 @@ export function TeamWorkspace({ organizationId, organizationRole, projects, rost
       {loadErrors.invitations ? <LoadError message={t('team.invitationsError')} /> : invitations.length ? <div className="team-invitations">{invitations.map((invite) => <Invitation key={invite.id} invite={invite} />)}</div> : <p>{t('team.nonePending')}</p>}
     </section></>}
     {loadErrors.projects ? !canViewOrganizationTeam && <section className="team-section"><div><small>{t('team.projectAccess')}</small><h2>{t('team.projectMembers')}</h2></div><LoadError message={t('team.projectsError')} /></section>
-      : manageableProjects.length > 0 ? <ProjectTeamManagement projects={manageableProjects} />
+      : manageableProjects.length > 0 ? <ProjectTeamManagement projects={manageableProjects} currentUserId={currentUserId} />
       : canViewOrganizationTeam ? <section className="team-notice"><h2>{t('team.manageRoles')}</h2><p>{t('team.noProjectManagers')}</p><p>{t('team.noProjectManagersHelp')}</p></section>
       : <section className="team-notice"><h2>{t('team.memberRole')}</h2><p>{t('team.memberOnly')}</p></section>}
   </div>;
@@ -73,7 +90,7 @@ function OrganizationMemberControls({ organizationId, member }: { organizationId
   </form></div>;
 }
 
-function ProjectTeamManagement({ projects }: { projects: ProjectOption[] }) {
+function ProjectTeamManagement({ projects, currentUserId }: { projects: ProjectOption[]; currentUserId?: string }) {
   const { t } = useI18n();
   const [projectId, setProjectId] = useState(projects[0]?.id ?? '');
   const [result, setResult] = useState<{ key: string; members: ProjectTeamMember[]; error: boolean } | null>(null);
@@ -99,12 +116,14 @@ function ProjectTeamManagement({ projects }: { projects: ProjectOption[] }) {
     return () => { cancelled = true; };
   }, [selectedProjectId, resultKey]);
   return <section className="team-section"><div><small>{t('team.projectAccess')}</small><h2>{t('team.projectMembers')}</h2></div>
-    <label>{t('team.chooseProject')}<select value={selectedProjectId} onChange={event => setProjectId(event.currentTarget.value)}>{projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
+    <label className="team-project-picker">{t('team.chooseProject')}<select value={selectedProjectId} onChange={event => setProjectId(event.currentTarget.value)}>{projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
     {loading && <p role="status">{t('chat.loading')}</p>}
     {loadError && <div className="team-load-error" role="alert"><p>{t('team.projectListError')}</p><button type="button" className="ghost-button" onClick={markChanged}>{t('common.retry')}</button></div>}
     {!loading && !loadError && (members.length ? <div className="team-roster">{members.map(member => <article className="team-member" key={`${selectedProjectId}:${member.user_id}`}>
-      <span className="team-avatar" aria-hidden="true">{(member.name || member.email).slice(0, 1).toUpperCase()}</span><div><strong>{member.name || t('team.noName')}</strong><small>{member.email}</small></div><span className={`team-role team-role--${member.role}`}>{t(`team.projectRole.${member.role}` as 'team.projectRole.owner' | 'team.projectRole.editor' | 'team.projectRole.commenter' | 'team.projectRole.viewer')}</span>
-      <ProjectMemberControls projectId={selectedProjectId} member={member} onChange={markChanged} />
+      <MemberIdentity member={member} />
+      {member.user_id === currentUserId
+        ? <span className={`team-role team-role--${member.role}`}>{t(`team.projectRole.${member.role}` as 'team.projectRole.owner' | 'team.projectRole.editor' | 'team.projectRole.commenter' | 'team.projectRole.viewer')}</span>
+        : <ProjectMemberControls projectId={selectedProjectId} member={member} onChange={markChanged} />}
     </article>)}</div> : <p>{t('team.noProjectMembers')}</p>)}
   </section>;
 }

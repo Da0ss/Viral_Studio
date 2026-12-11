@@ -46,6 +46,6 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
     <small>{t('team.organization')} · {selected.role.toUpperCase()}</small><h1>{t('team.eyebrow')}</h1>
     <p className="subtitle">{t('team.subtitle')}</p>
     {organizations.length > 1 && <nav className="team-org-switcher" aria-label={t('team.organizations')}>{organizations.map((organization) => <a key={organization.id} aria-current={organization.id === selected.id ? 'page' : undefined} href={`/team?organization=${organization.id}`}>{organization.name}</a>)}</nav>}
-    <TeamWorkspace organizationId={selected.id} organizationRole={selected.role} canViewOrganizationTeam={managers} canManageOrganizationTeam={selected.role === 'owner'} projects={projectResult.data ?? []} manageableProjects={manageableProjects} roster={rosterResult.data ?? []} loadErrors={loadErrors} invitations={(inviteResult.data ?? []).map((invite) => ({ ...invite, projectName: invite.project_id ? projectNames.get(invite.project_id) ?? t('team.project') : null }))} />
+    <TeamWorkspace currentUserId={user.id} organizationId={selected.id} organizationRole={selected.role} canViewOrganizationTeam={managers} canManageOrganizationTeam={selected.role === 'owner'} projects={projectResult.data ?? []} manageableProjects={manageableProjects} roster={rosterResult.data ?? []} loadErrors={loadErrors} invitations={(inviteResult.data ?? []).map((invite) => ({ ...invite, projectName: invite.project_id ? projectNames.get(invite.project_id) ?? t('team.project') : null }))} />
   </main>;
 }

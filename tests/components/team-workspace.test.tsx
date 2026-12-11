@@ -57,12 +57,29 @@ it.each([
   ] });
   render(<LocaleProvider locale={locale}><TeamWorkspace
     organizationId="org" organizationRole="member" canViewOrganizationTeam={false} canManageOrganizationTeam={false}
-    projects={[]} manageableProjects={[{ id: 'project', name: 'Campaign' }]} roster={[]} invitations={[]}
+    projects={[]} manageableProjects={[{ id: 'project', name: 'Campaign' }]} roster={[]} invitations={[]} currentUserId="owner"
   /></LocaleProvider>);
   await waitFor(() => expect(screen.getByText(ownerLabel, { selector: '.team-role' })).toBeTruthy());
-  expect(screen.getByText(commenterLabel, { selector: '.team-role' })).toBeTruthy();
+  expect(screen.getByText(commenterLabel, { selector: 'option' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: sectionLabel })).toBeTruthy();
-  expect(screen.getAllByRole('button', { name: locale === 'en' ? 'Save role' : locale === 'kk' ? 'Рөлді сақтау' : 'Сохранить роль' })).toHaveLength(2);
+  // The signed-in owner sees a badge on their own row and controls only on other rows.
+  expect(screen.getAllByRole('button', { name: locale === 'en' ? 'Save role' : locale === 'kk' ? 'Рөлді сақтау' : 'Сохранить роль' })).toHaveLength(1);
+});
+
+it('hides access controls on the signed-in user\'s own organization row and shows the email for a placeholder name', () => {
+  render(<LocaleProvider locale="en"><TeamWorkspace organizationId="org" organizationRole="owner" canViewOrganizationTeam canManageOrganizationTeam
+    projects={[]} manageableProjects={[]} invitations={[]} currentUserId="me" roster={[
+      { user_id: 'me', name: 'Пользователь', email: 'me@example.invalid', role: 'owner', joined_at: new Date().toISOString() },
+      { user_id: 'other', name: 'Dana', email: 'dana@example.invalid', role: 'member', joined_at: new Date().toISOString() },
+    ]} /></LocaleProvider>);
+  const rows = document.querySelectorAll('.team-member');
+  expect(rows[0].querySelector('strong')?.textContent).toBe('me@example.invalid');
+  expect(rows[0].querySelector('small')).toBeNull();
+  expect(rows[0].querySelector('select')).toBeNull();
+  expect(rows[0].querySelector('.team-role')?.textContent).toBe('Owner');
+  expect(rows[1].querySelector('strong')?.textContent).toBe('Dana');
+  expect(rows[1].querySelector('select')).not.toBeNull();
+  expect(rows[1].querySelector('.team-role')).toBeNull();
 });
 
 describe('section load errors', () => {
