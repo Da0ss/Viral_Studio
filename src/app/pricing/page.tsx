@@ -32,8 +32,8 @@ function CurrentPlan({ status, locale, t }: { status: BillingStatus; locale: str
   if (status.source === 'kaspi') period = t('pricing.viaKaspi', { date });
   if (status.source === 'stripe') period = t(status.cancelAtPeriodEnd ? 'pricing.endsOn' : 'pricing.renewsOn', { date });
   return <section className="plan-current" aria-labelledby="plan-current-title">
-    <small id="plan-current-title">{t('pricing.yourPlan')}</small>
-    <h2>{t(`pricing.plan.${status.plan}`)}</h2>
+    {/* The plan card below already shows the name in large type, so this block names it once, in the label. */}
+    <small id="plan-current-title">{t('pricing.yourPlan')} · {t(`pricing.plan.${status.plan}`)}</small>
     <div className="plan-meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={t('pricing.usagePercent', { percent })}>
       <span style={{ width: `${percent}%` }} />
     </div>
@@ -72,7 +72,8 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
           <h2>{t(`pricing.plan.${plan.id}`)}</h2>
           <p className="plan-for">{t(`pricing.plan.${plan.id}.text`)}</p>
           <p className="plan-price"><b>${plan.priceUsd}</b> <span>{t('pricing.perMonth')}</span></p>
-          {plan.priceKzt > 0 && <p className="plan-kzt">{t('pricing.kzt', { amount: kzt(plan.priceKzt) })}</p>}
+          {/* An empty line on the free card keeps every card's divider and list at the same height. */}
+          {plan.priceKzt > 0 ? <p className="plan-kzt">{t('pricing.kzt', { amount: kzt(plan.priceKzt) })}</p> : <p className="plan-kzt" aria-hidden="true">&nbsp;</p>}
           <ul>
             {plan.generationLimit !== null && <li>{t('pricing.freeLimit', { count: plan.generationLimit })}</li>}
             {plan.id === 'pro' && <li>{t('pricing.feature.more')}</li>}

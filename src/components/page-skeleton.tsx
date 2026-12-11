@@ -71,19 +71,26 @@ function FormBody() {
 const bodies: Record<SkeletonVariant, () => JSX.Element> = { list: ListBody, cards: CardsBody, chat: ChatBody, form: FormBody };
 
 /**
- * Route-level loading state: the page's heading and content blocks appear at
- * their final size while data loads, so nothing jumps when the page arrives.
+ * Route-level loading state. The head uses the real page's classes and tags
+ * (small, h1, p), so the placeholders take the page's own font sizes and
+ * margins and nothing jumps when the page arrives.
  */
-export function PageSkeleton({ variant = 'list', label = 'loading.app' }: { variant?: SkeletonVariant; label?: MessageKey }) {
+export function PageSkeleton({ variant = 'list', label = 'loading.app', pageClassName = 'migration-page', eyebrow = true, subtitle = true, subtitleClassName }: {
+  variant?: SkeletonVariant;
+  label?: MessageKey;
+  /** The classes of the page's own main element, after "page". */
+  pageClassName?: string;
+  eyebrow?: boolean;
+  subtitle?: boolean;
+  subtitleClassName?: string;
+}) {
   const { t } = useI18n();
   const Body = bodies[variant];
-  return <main className={`page skeleton-page skeleton-page--${variant}`} aria-busy="true">
+  return <main className={`page ${pageClassName} skeleton-page skeleton-page--${variant}`} aria-busy="true">
     <p className="sr-only" role="status">{t(label)}</p>
-    <div className="skeleton-head">
-      <Skeleton className="skeleton--eyebrow" />
-      <Skeleton className="skeleton--title" />
-      <Skeleton className="skeleton--subtitle skeleton--muted" />
-    </div>
-    <Body />
+    {eyebrow && <small className="skeleton-head" aria-hidden="true"><Skeleton className="skeleton--eyebrow" /></small>}
+    <h1 className="skeleton-head" aria-hidden="true"><Skeleton className="skeleton--title" /></h1>
+    {subtitle && <p className={subtitleClassName ? `skeleton-head ${subtitleClassName}` : 'skeleton-head'} aria-hidden="true"><Skeleton className="skeleton--subtitle skeleton--muted" /></p>}
+    <div className="skeleton-body"><Body /></div>
   </main>;
 }

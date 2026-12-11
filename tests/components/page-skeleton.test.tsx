@@ -21,3 +21,13 @@ it.each(['ru', 'en', 'kk'] as const)('announces the loading label in %s', locale
   render(<LocaleProvider locale={locale}><PageSkeleton label="loading.messages" /></LocaleProvider>);
   expect(screen.getByRole('status').textContent).toBe(translate(locale, 'loading.messages'));
 });
+
+it('renders the head inside the page\'s own classes and tags so it takes the real heading size', () => {
+  const { container } = render(<LocaleProvider locale="ru"><PageSkeleton pageClassName="migration-page notifications-page media-page" eyebrow={false} /></LocaleProvider>);
+  const main = container.querySelector('main')!;
+  expect(main.className).toContain('media-page');
+  expect(main.querySelector('small')).toBeNull();
+  const heading = main.querySelector('h1')!;
+  expect(heading.getAttribute('aria-hidden')).toBe('true');
+  expect(heading.querySelector('.skeleton--title')).not.toBeNull();
+});
