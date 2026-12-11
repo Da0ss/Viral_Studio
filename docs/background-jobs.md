@@ -215,7 +215,7 @@ If the queue is disabled, rows stay `pending` and are sent once it is enabled.
 | --- | --- |
 | `BILLING_EMAIL_ENABLED` | `true` turns the queue and the immediate send on. |
 | `RESEND_API_KEY` | Server-only Resend key. Create a separate key with "Sending access"; do not reuse the SMTP credentials configured for Supabase Auth emails. |
-| `BILLING_EMAIL_FROM` | From address on a Resend-verified domain, e.g. `VIRAL Studio <billing@poplab.website>`. |
+| `BILLING_EMAIL_FROM` | From address on a Resend-verified domain, e.g. `PopLab <billing@poplab.website>`. |
 
 ## Billing receipt retention (2026-12-08)
 

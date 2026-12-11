@@ -1,4 +1,4 @@
-# Viral Studio
+# PopLab
 
 Run locally:
 

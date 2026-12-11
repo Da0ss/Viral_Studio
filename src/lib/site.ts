@@ -32,7 +32,7 @@ export const privatePaths = [
   '/notifications', '/onboarding', '/forgot-password', '/reset-password', '/change-password', '/admin',
 ] as const;
 
-export const SITE_NAME = 'VIRAL / Studio';
+export const SITE_NAME = 'PopLab';
 
 // Next.js replaces nested metadata objects instead of merging them, so pages that set
 // openGraph or twitter spread these shared fields first.

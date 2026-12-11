@@ -32,7 +32,7 @@ export async function prepareTotpSetup(): Promise<TotpSetup> {
       const { error } = await supabase.auth.mfa.unenroll({ factorId: stale.id });
       if (error) return { kind: 'error' };
     }
-    const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', issuer: 'VIRAL / Studio' });
+    const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', issuer: 'PopLab' });
     if (error || !data?.totp.qr_code.startsWith('data:image/svg+xml')) return { kind: 'error' };
     return { kind: 'enroll', factorId: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret };
   } catch {

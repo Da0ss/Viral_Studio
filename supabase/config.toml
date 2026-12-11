@@ -248,7 +248,7 @@ otp_expiry = 3600
 # Password change (profile) and password reset (forgot password) send this email and ask for the code.
 # The hosted project needs the same: Auth > Email Templates > Magic Link must contain {{ .Token }}.
 [auth.email.template.magic_link]
-subject = "Код подтверждения VIRAL / Studio"
+subject = "Код подтверждения PopLab"
 content_path = "./supabase/templates/magic_link.html"
 
 # Uncomment to customize email template
