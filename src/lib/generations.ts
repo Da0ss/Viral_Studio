@@ -69,3 +69,28 @@ export async function getGenerations(filters: GenerationFilters) {
     return { authenticated: true as const, items: [] as GenerationListItem[], total: 0, projects: [] as { id: string; name: string }[], error: 'msg.generation.listFailed' };
   }
 }
+
+export interface RecentGeneration { id: string; status: string; dispatch_state: string; prompt: string; hasResult: boolean; created_at: string }
+
+// The newest jobs for the create page's history strip. A failure only hides the strip: it must
+// never block starting a new generation.
+export async function getRecentGenerations(limit = 8): Promise<RecentGeneration[]> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.from('generation_jobs')
+      .select('id, status, dispatch_state, input, output, created_at')
+      .order('created_at', { ascending: false }).order('id', { ascending: false })
+      .limit(Math.min(20, Math.max(1, limit)));
+    if (error || !Array.isArray(data)) return [];
+    return data.map(job => {
+      const input = job.input && typeof job.input === 'object' ? job.input as { prompt?: unknown } : {};
+      const output = job.output && typeof job.output === 'object' ? job.output as { asset_id?: unknown } : {};
+      return {
+        id: String(job.id), status: String(job.status), dispatch_state: String(job.dispatch_state),
+        prompt: typeof input.prompt === 'string' ? input.prompt : '', hasResult: typeof output.asset_id === 'string', created_at: String(job.created_at),
+      };
+    });
+  } catch {
+    return [];
+  }
+}
