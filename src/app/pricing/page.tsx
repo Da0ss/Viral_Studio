@@ -81,7 +81,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
           </ul>
           <div className="plan-action">
             {isCurrent ? <p className="plan-badge">{t('pricing.current')}</p>
-              : !user ? <Link className={plan.id === 'free' ? 'cta' : 'ghost-button'} href={plan.id === 'free' ? '/register' : '/login?next=%2Fpricing'}>{t(plan.id === 'free' ? 'pricing.start' : 'pricing.loginToBuy')}</Link>
+              : !user ? <Link className="ghost-button" href={plan.id === 'free' ? '/register' : '/login?next=%2Fpricing'}>{t(plan.id === 'free' ? 'pricing.start' : 'pricing.loginToBuy')}</Link>
               : plan.id !== 'free' && status?.plan === 'free' ? <PlanPayButtons plan={plan.id} card={card} kaspi={kaspi} />
               : null}
           </div>

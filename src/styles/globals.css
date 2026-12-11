@@ -301,3 +301,19 @@ select:focus-visible { outline: 0; box-shadow: var(--focus); }
   .skeleton--avatar { width: 72px; height: 72px; flex-basis: 72px; }
   .skeleton--bubble, .skeleton--bubble-mine { width: 80%; }
 }
+
+/* Live review fixes (Dec 2026) */
+/* Pricing: pin every plan button to the bottom of its card, one button style for all plans. */
+.plan { display: flex; flex-direction: column; }
+.plan ul { margin-bottom: 26px; }
+.plan-action { margin-top: auto; }
+/* Pricing on narrow screens: lime band runs edge to edge, text keeps the page's left edge. */
+@media (max-width: 860px) {
+  .plan + .plan.plan-studio { padding-left: 0; padding-right: 0; box-shadow: 0 0 0 100vmax var(--lime); clip-path: inset(0 -100vmax); }
+}
+/* One style for small section labels: grey, bold, all caps. */
+.landing-business h2, .auth-page > section > small, .migration-page > small { text-transform: uppercase; color: var(--muted); font-size: 12px; letter-spacing: .08em; font-weight: 700; }
+/* Header icons use the ink colour, not the default link blue. */
+.icon-button { display: inline-grid; place-items: center; color: var(--ink); text-decoration: none; }
+/* Auth links: "No account? Sign up" stays on one line. */
+.auth-links a { text-underline-offset: 3px; }
