@@ -56,7 +56,7 @@ export function ideaFromPrompt(prompt: string): { idea: string; style: StyleId }
 
 export interface CreatePlanSummary { generationsLeft: number | null; generationLimit: number | null; usedPercent: number }
 export interface CreateRecentItem { id: string; status: string; dispatch_state: string; prompt: string; hasResult: boolean; created_at: string }
-type Job = { id: string; model: string; startedAt: number; status: string; videoUrl: string | null };
+type Job = { id: string; model: string; status: string; videoUrl: string | null };
 
 const activeStatuses = new Set(['queued', 'running']);
 const pollMs = 15_000;
@@ -82,7 +82,8 @@ export default function CreateVideoPage({ projects, plan = null, recent = [] }: 
   const [error, setError] = useState<string | null>(null);
   const [needsUpgrade, setNeedsUpgrade] = useState(false);
   const [job, setJob] = useState<Job | null>(null);
-  const [now, setNow] = useState(0);
+  // Time since this page started the job; drives the estimated percent.
+  const [elapsed, setElapsed] = useState(0);
   const ideaField = useRef<HTMLTextAreaElement>(null);
   // One idempotency key per (prompt, model, project); a retry of the same request reuses it.
   const request = useRef<{ signature: string; id: string } | null>(null);
@@ -96,6 +97,7 @@ export default function CreateVideoPage({ projects, plan = null, recent = [] }: 
     if (!jobId || !jobActive) return;
     let stopped = false;
     let polling = false;
+    const startedAt = Date.now();
     const advance = async () => {
       if (stopped || polling) return;
       polling = true;
@@ -117,7 +119,7 @@ export default function CreateVideoPage({ projects, plan = null, recent = [] }: 
     };
     void advance();
     const poll = window.setInterval(() => { void advance(); }, pollMs);
-    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    const tick = window.setInterval(() => setElapsed(Date.now() - startedAt), 1000);
     return () => { stopped = true; window.clearInterval(poll); window.clearInterval(tick); };
   }, [jobId, jobActive, router]);
 
@@ -147,9 +149,8 @@ export default function CreateVideoPage({ projects, plan = null, recent = [] }: 
       const data: EnqueueResponse = await res.json().catch(() => ({}));
       if (res.status === 202 && typeof data.jobId === 'string') {
         trackEvent('generation_start', { model });
-        const startedAt = Date.now();
-        setNow(startedAt);
-        setJob({ id: data.jobId, model, startedAt, status: 'queued', videoUrl: null });
+        setElapsed(0);
+        setJob({ id: data.jobId, model, status: 'queued', videoUrl: null });
         // The next launch is a new request, even with the same text.
         request.current = null;
       } else {
@@ -183,7 +184,7 @@ export default function CreateVideoPage({ projects, plan = null, recent = [] }: 
   }
 
   const busy = loading || jobActive;
-  const percent = job && jobActive ? estimatePercent(now - job.startedAt, job.model) : 1;
+  const percent = job && jobActive ? estimatePercent(elapsed, job.model) : 1;
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
 
   return <main className="page migration-page create-studio">
