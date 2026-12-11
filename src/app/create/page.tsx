@@ -3,6 +3,7 @@ import { getOrganizations } from '@/lib/projects';
 import { createClient, getCurrentUser } from '@/lib/supabase/server';
 import CreateVideoPage from '@/components/create-video-page';
 import { getBillingStatus } from '@/lib/billing';
+import { getRecentGenerations } from '@/lib/generations';
 
 export interface CreateProject { id: string; name: string }
 
@@ -26,12 +27,12 @@ export default async function CreatePage() {
   // A signed-out user has no organizations either; send them to sign in, not to onboarding.
   if (!await getCurrentUser()) redirect('/login?next=%2Fcreate');
   if (!(await getOrganizations()).length) redirect('/onboarding');
-  const [projects, billing] = await Promise.all([getGenerationProjects(), getBillingStatus()]);
+  const [projects, billing, recent] = await Promise.all([getGenerationProjects(), getBillingStatus(), getRecentGenerations()]);
   const plan = billing ? {
     generationsLeft: billing.generationLimit === null ? null : Math.max(0, billing.generationLimit - billing.generationsUsed),
     generationLimit: billing.generationLimit,
     // Paid plans show only a percentage: the dollar budget is internal.
     usedPercent: Math.min(100, Math.round((billing.usedMicroUsd / Math.max(1, billing.budgetMicroUsd)) * 100)),
   } : null;
-  return <CreateVideoPage projects={projects} plan={plan} />;
+  return <CreateVideoPage projects={projects} plan={plan} recent={recent} />;
 }

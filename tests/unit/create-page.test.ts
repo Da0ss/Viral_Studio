@@ -4,10 +4,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  organizations: vi.fn(), redirect: vi.fn(), push: vi.fn(), createClient: vi.fn(), rows: vi.fn(), currentUser: vi.fn(),
+  organizations: vi.fn(), redirect: vi.fn(), push: vi.fn(), refresh: vi.fn(), createClient: vi.fn(), rows: vi.fn(), currentUser: vi.fn(), recent: vi.fn(), preview: vi.fn(),
 }));
 vi.mock('@/lib/projects', () => ({ getOrganizations: mocks.organizations }));
-vi.mock('next/navigation', () => ({ redirect: mocks.redirect, useRouter: () => ({ push: mocks.push }) }));
+vi.mock('next/navigation', () => ({ redirect: mocks.redirect, useRouter: () => ({ push: mocks.push, refresh: mocks.refresh }) }));
+vi.mock('@/lib/generations', () => ({ getRecentGenerations: mocks.recent }));
+vi.mock('@/actions/generation', () => ({ getGenerationPreview: mocks.preview }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient, getCurrentUser: mocks.currentUser }));
 vi.mock('@/lib/video-models', () => ({
   videoModels: [
@@ -22,7 +24,7 @@ vi.mock('@/components/locale-provider', async () => {
   return { useI18n: () => ({ locale: 'en', t: (key: never, vars?: Record<string, string | number>) => translate('en', key, vars), tm: (message: string) => translateMessage('en', message) }) };
 });
 import CreatePage from '@/app/create/page';
-import CreateVideoPage from '@/components/create-video-page';
+import CreateVideoPage, { composePrompt, estimatePercent, ideaFromPrompt, ideaMaxLength } from '@/components/create-video-page';
 import { dictionaries } from '@/lib/i18n/messages';
 
 const projects = [{ id: '11111111-1111-4111-8111-111111111111', name: 'Alpha' }, { id: '22222222-2222-4222-8222-222222222222', name: 'Beta' }];
@@ -44,6 +46,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.redirect.mockImplementation(() => { throw new Error('Redirect'); });
   mocks.currentUser.mockResolvedValue({ id: 'user-1' });
+  mocks.recent.mockResolvedValue([]);
 });
 
 it('sends a signed-out user to sign in, not to onboarding', async () => {
@@ -66,6 +69,7 @@ it('passes the writable projects of organization members to the create screen', 
   const page = await CreatePage();
   expect(page.type).toBe(CreateVideoPage);
   expect(page.props.projects).toEqual(projects);
+  expect(page.props.recent).toEqual([]);
   expect(lastQuery.current.eq).toHaveBeenCalledWith('user_id', 'user');
   expect(lastQuery.current.in).toHaveBeenCalledWith('role', ['owner', 'editor']);
   expect(mocks.redirect).not.toHaveBeenCalled();
@@ -91,25 +95,126 @@ it('shows the no-project message instead of the form when there is no writable p
 
 it('offers only priced models', () => {
   render(createElement(CreateVideoPage, { projects }));
-  expect(screen.getByText('LTX Test')).toBeTruthy();
-  expect(screen.getByText('MiniMax Test')).toBeTruthy();
-  expect(screen.queryByText('Kling Test')).toBeNull();
+  expect(screen.getByRole('option', { name: /LTX Test/ })).toBeTruthy();
+  expect(screen.getByRole('option', { name: /MiniMax Test/ })).toBeTruthy();
+  expect(screen.queryByRole('option', { name: /Kling Test/ })).toBeNull();
 });
+
+it('shows one large idea field with the agreed hint, examples and one row of settings', () => {
+  render(createElement(CreateVideoPage, { projects }));
+  expect(screen.getByRole('textbox').getAttribute('placeholder')).toBe(dictionaries.en['generation.ideaPlaceholder']);
+  expect(dictionaries.ru['generation.ideaPlaceholder']).toBe('Опишите свою идею');
+  expect(screen.getByRole('group', { name: dictionaries.en['generation.examplesLabel'] }).querySelectorAll('button')).toHaveLength(4);
+  // Model, style and project (two writable projects): three small selects.
+  expect(screen.getAllByRole('combobox')).toHaveLength(3);
+  expect(screen.getByRole('button', { name: dictionaries.en['generation.createVideo'] })).toBeTruthy();
+  expect(screen.getByText(dictionaries.en['generation.costOne'])).toBeTruthy();
+  expect(screen.getByText(dictionaries.en['generation.previewEmpty'])).toBeTruthy();
+});
+
+it('hides the project picker when there is only one writable project', () => {
+  render(createElement(CreateVideoPage, { projects: [projects[0]] }));
+  expect(screen.getAllByRole('combobox')).toHaveLength(2);
+});
+
+type FetchCall = [string, RequestInit];
+function routedFetch(enqueue: () => Response, advance: () => Response = () => new Response(JSON.stringify({ status: 'running' }), { status: 202 })) {
+  return vi.fn(async (url: string) => (url === '/api/generate-video' ? enqueue() : advance()));
+}
+const enqueueBodies = (fetchMock: { mock: { calls: unknown[][] } }) => fetchMock.mock.calls
+  .filter(call => (call as unknown as FetchCall)[0] === '/api/generate-video')
+  .map(call => JSON.parse((call as unknown as FetchCall)[1].body as string));
 
 function submit(text = prompt) {
   fireEvent.change(screen.getByRole('textbox'), { target: { value: text } });
   fireEvent.submit(screen.getByRole('textbox').closest('form')!);
 }
 
-it('enqueues the job and redirects to the generation page on 202', async () => {
-  const fetchMock = vi.fn(async () => new Response(JSON.stringify({ jobId: 'job-1', status: 'queued', reused: false }), { status: 202 }));
+it('enqueues the job and shows its progress in the preview on 202', async () => {
+  const fetchMock = routedFetch(() => new Response(JSON.stringify({ jobId: 'job-1', status: 'queued', reused: false }), { status: 202 }));
   vi.stubGlobal('fetch', fetchMock);
   render(createElement(CreateVideoPage, { projects }));
-  fireEvent.click(screen.getByText('MiniMax Test'));
+  fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'minimax' } });
   submit();
-  await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/generations/job-1'));
-  const body = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
-  expect(body).toEqual({ prompt, model: 'minimax', projectId: projects[0].id, requestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+  expect(await screen.findByText(/% done/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: dictionaries.en['generation.openDetails'] }).getAttribute('href')).toBe('/generations/job-1');
+  expect(enqueueBodies(fetchMock)[0]).toEqual({ prompt, model: 'minimax', projectId: projects[0].id, requestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/generations/job-1/advance', expect.objectContaining({ method: 'POST' })));
+  expect(mocks.push).not.toHaveBeenCalled();
+});
+
+it('shows the finished video in the preview when the job completes', async () => {
+  mocks.preview.mockResolvedValue({ status: 'completed', videoUrl: 'https://media.example/video.mp4' });
+  vi.stubGlobal('fetch', routedFetch(
+    () => new Response(JSON.stringify({ jobId: '33333333-3333-4333-8333-333333333333' }), { status: 202 }),
+    () => new Response(JSON.stringify({ status: 'completed' }), { status: 200 }),
+  ));
+  render(createElement(CreateVideoPage, { projects }));
+  submit();
+  const video = await screen.findByLabelText(dictionaries.en['generation.videoLabel']);
+  expect(video.getAttribute('src')).toBe('https://media.example/video.mp4');
+  expect(mocks.preview).toHaveBeenCalledWith('33333333-3333-4333-8333-333333333333');
+  expect(mocks.refresh).toHaveBeenCalled();
+});
+
+it('says so in the preview when the job fails', async () => {
+  vi.stubGlobal('fetch', routedFetch(
+    () => new Response(JSON.stringify({ jobId: 'job-f' }), { status: 202 }),
+    () => new Response(JSON.stringify({ status: 'failed' }), { status: 200 }),
+  ));
+  render(createElement(CreateVideoPage, { projects }));
+  submit();
+  expect((await screen.findByRole('alert')).textContent).toBe(dictionaries.en['generation.previewFailed']);
+  expect(mocks.preview).not.toHaveBeenCalled();
+});
+
+it('starts an example idea with one click', async () => {
+  const fetchMock = routedFetch(() => new Response(JSON.stringify({ jobId: 'job-e' }), { status: 202 }));
+  vi.stubGlobal('fetch', fetchMock);
+  render(createElement(CreateVideoPage, { projects }));
+  fireEvent.click(screen.getByRole('button', { name: dictionaries.en['generation.example.coffee'] }));
+  await waitFor(() => expect(enqueueBodies(fetchMock)).toHaveLength(1));
+  expect(enqueueBodies(fetchMock)[0].prompt).toBe(dictionaries.en['generation.example.coffeePrompt']);
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe(dictionaries.en['generation.example.coffeePrompt']);
+});
+
+it('adds the chosen style as a hint after the idea', async () => {
+  const fetchMock = routedFetch(() => new Response(JSON.stringify({ jobId: 'job-s' }), { status: 202 }));
+  vi.stubGlobal('fetch', fetchMock);
+  render(createElement(CreateVideoPage, { projects }));
+  fireEvent.change(screen.getAllByRole('combobox')[1], { target: { value: 'cinematic' } });
+  submit();
+  await waitFor(() => expect(enqueueBodies(fetchMock)).toHaveLength(1));
+  expect(enqueueBodies(fetchMock)[0].prompt).toBe(composePrompt(prompt, 'cinematic'));
+  expect(enqueueBodies(fetchMock)[0].prompt.length).toBeLessThanOrEqual(2000);
+  expect(ideaMaxLength + 2 + 'Commercial advertising style, clean bright look, product in focus.'.length).toBeLessThanOrEqual(2000);
+});
+
+it('estimates progress from elapsed time and never shows 100% before the job ends', () => {
+  expect(estimatePercent(0, 'ltx')).toBe(1);
+  expect(estimatePercent(45_000, 'ltx')).toBe(50);
+  expect(estimatePercent(10 * 60_000, 'kling')).toBe(95);
+});
+
+it('lists recent videos and puts a past idea back into the field with its style', () => {
+  const recent = [
+    { id: '44444444-4444-4444-8444-444444444444', status: 'completed', dispatch_state: 'done', prompt: composePrompt('Barber shop opening day', 'ugc'), hasResult: true, created_at: '2026-12-10T10:00:00Z' },
+    { id: '55555555-5555-4555-8555-555555555555', status: 'failed', dispatch_state: 'done', prompt: '', hasResult: false, created_at: '2026-12-09T10:00:00Z' },
+  ];
+  render(createElement(CreateVideoPage, { projects, recent }));
+  expect(screen.getByRole('heading', { name: dictionaries.en['generation.recentTitle'] })).toBeTruthy();
+  expect(screen.getByText('Barber shop opening day')).toBeTruthy();
+  expect(screen.getByRole('link', { name: dictionaries.en['generation.openResult'] }).getAttribute('href')).toBe(`/generations/${recent[0].id}`);
+  expect(screen.getAllByRole('button', { name: dictionaries.en['generation.reuse'] })).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: dictionaries.en['generation.reuse'] }));
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Barber shop opening day');
+  expect((screen.getAllByRole('combobox')[1] as HTMLSelectElement).value).toBe('ugc');
+  expect(ideaFromPrompt('plain idea')).toEqual({ idea: 'plain idea', style: 'none' });
+});
+
+it('shows an empty history hint when there are no videos yet', () => {
+  render(createElement(CreateVideoPage, { projects }));
+  expect(screen.getByText(dictionaries.en['generation.recentEmpty'])).toBeTruthy();
 });
 
 it('reuses the requestId when the same request is retried and rotates it when the input changes', async () => {
@@ -160,10 +265,10 @@ it('ignores a second submit while the first request is in flight', async () => {
   fireEvent.submit(screen.getByRole('textbox').closest('form')!);
   expect(fetchMock).toHaveBeenCalledTimes(1);
   resolve(new Response(JSON.stringify({ jobId: 'job-2' }), { status: 202 }));
-  await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/generations/job-2'));
+  expect((await screen.findByRole('link', { name: dictionaries.en['generation.openDetails'] })).getAttribute('href')).toBe('/generations/job-2');
 });
 
 it('defines the new generation keys in every locale', () => {
-  const keys = ['msg.generation.modelUnavailable', 'msg.generation.noProject', 'generation.createTitle', 'generation.createSubtitle', 'generation.model', 'generation.modelPicker', 'generation.noModels', 'generation.videoUnavailable', 'generation.videoLabel', 'generation.promptCount'] as const;
+  const keys = ['msg.generation.modelUnavailable', 'msg.generation.noProject', 'generation.createTitle', 'generation.createSubtitle', 'generation.model', 'generation.modelPicker', 'generation.noModels', 'generation.videoUnavailable', 'generation.videoLabel', 'generation.promptCount', 'generation.ideaPlaceholder', 'generation.examplesLabel', 'generation.example.salon', 'generation.example.salonPrompt', 'generation.example.nails', 'generation.example.nailsPrompt', 'generation.example.coffee', 'generation.example.coffeePrompt', 'generation.example.fashion', 'generation.example.fashionPrompt', 'generation.style', 'generation.style.none', 'generation.style.cinematic', 'generation.style.ad', 'generation.style.ugc', 'generation.createVideo', 'generation.costOne', 'generation.previewEmpty', 'generation.previewProgress', 'generation.previewEstimate', 'generation.previewFailed', 'generation.openDetails', 'generation.recentTitle', 'generation.recentEmpty', 'generation.reuse'] as const;
   for (const locale of ['ru', 'en', 'kk'] as const) for (const key of keys) expect(dictionaries[locale][key]?.trim(), `${locale}:${key}`).toBeTruthy();
 });
