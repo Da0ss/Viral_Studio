@@ -47,7 +47,7 @@ export async function createCheckoutSession(input: { plan: PaidPlanId; userId: s
     'line_items[0][price_data][currency]': 'usd',
     'line_items[0][price_data][unit_amount]': String(plan.priceUsd * 100),
     'line_items[0][price_data][recurring][interval]': 'month',
-    'line_items[0][price_data][product_data][name]': `Viral Studio ${plan.id === 'pro' ? 'Pro' : 'Studio'}`,
+    'line_items[0][price_data][product_data][name]': `PopLab ${plan.id === 'pro' ? 'Pro' : 'Studio'}`,
     client_reference_id: input.userId,
     'metadata[user_id]': input.userId,
     'metadata[plan]': plan.id,

@@ -432,3 +432,8 @@ h1.skeleton-head .skeleton--title { display: block; width: min(560px, 86%); heig
 .media-empty p strong { color: var(--ink); font-size: 18px; }
 .media-empty .ghost-button { display: inline-flex; align-items: center; min-height: 44px; margin-top: 6px; text-decoration: none; }
 @media (max-width: 700px) { .media-upload legend { font-size: 22px; } }
+
+/* PopLab wordmark: "Pop" and "Lab" sit together as one word. */
+.brand { gap: 0; }
+.brand b { margin-right: 1px; }
+.brand em { margin-left: 22px; }

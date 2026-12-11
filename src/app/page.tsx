@@ -9,7 +9,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const { t, locale } = await getServerTranslator();
   const ogLocale = { ru: 'ru_RU', en: 'en_US', kk: 'kk_KZ' }[locale];
   return {
-    // absolute: the home page title skips the "%s · VIRAL / Studio" template.
+    // absolute: the home page title skips the "%s · PopLab" template.
     title: { absolute: t('landing.metaTitle') },
     description: t('landing.metaDescription'),
     alternates: { canonical: '/' },

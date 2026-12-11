@@ -34,8 +34,8 @@ export function Header({ user, billingAdmin = false }: HeaderProps) {
 
   return (
     <header className="topbar">
-      <Link className="brand" href="/" aria-label="Viral Studio">
-        <b>VIRAL</b><i>/</i><span>Studio</span><em>{t('nav.taglineLine1')}<br />{t('nav.taglineLine2')}</em>
+      <Link className="brand" href="/" aria-label="PopLab">
+        <b>Pop</b><span>Lab</span><em>{t('nav.taglineLine1')}<br />{t('nav.taglineLine2')}</em>
       </Link>
       <nav className="desktop-nav" aria-label={t('nav.main')}>
         {navigation.map((item) => <Link key={item.href} className={pathname === item.href ? 'active' : ''} aria-current={pathname === item.href ? 'page' : undefined} href={item.href}>{t(item.key)}</Link>)}

@@ -38,17 +38,17 @@ const copy = {
   ru: {
     approved: { subject: 'Оплата подтверждена', intro: 'Мы подтвердили ваш платёж через Kaspi.', plan: 'Тариф', until: 'Действует до', amount: 'Сумма', ref: 'Заявка', open: 'Открыть заявку' },
     rejected: { subject: 'Платёж не подтверждён', intro: 'Мы не смогли подтвердить ваш платёж через Kaspi.', reason: 'Причина', plan: 'Тариф', amount: 'Сумма', ref: 'Заявка', open: 'Открыть заявку и написать нам' },
-    footer: 'Это автоматическое письмо от VIRAL Studio.',
+    footer: 'Это автоматическое письмо от PopLab.',
   },
   en: {
     approved: { subject: 'Payment confirmed', intro: 'We confirmed your Kaspi payment.', plan: 'Plan', until: 'Valid until', amount: 'Amount', ref: 'Request', open: 'Open the request' },
     rejected: { subject: 'Payment not confirmed', intro: 'We could not confirm your Kaspi payment.', reason: 'Reason', plan: 'Plan', amount: 'Amount', ref: 'Request', open: 'Open the request and write to us' },
-    footer: 'This is an automated email from VIRAL Studio.',
+    footer: 'This is an automated email from PopLab.',
   },
   kk: {
     approved: { subject: 'Төлем расталды', intro: 'Kaspi арқылы төлеміңізді растадық.', plan: 'Тариф', until: 'Жарамдылық мерзімі', amount: 'Сома', ref: 'Өтінім', open: 'Өтінімді ашу' },
     rejected: { subject: 'Төлем расталмады', intro: 'Kaspi арқылы төлеміңізді растай алмадық.', reason: 'Себебі', plan: 'Тариф', amount: 'Сома', ref: 'Өтінім', open: 'Өтінімді ашып, бізге жазу' },
-    footer: 'Бұл VIRAL Studio жіберген автоматты хат.',
+    footer: 'Бұл PopLab жіберген автоматты хат.',
   },
 } as const;
 
