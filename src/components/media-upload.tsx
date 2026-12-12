@@ -1,9 +1,10 @@
 'use client';
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { mediaFormats, validateMediaMetadata, type MediaMetadataError } from '@/lib/media-file';
 import { createUploadClient } from '@/lib/supabase/upload';
 import { useI18n } from '@/components/locale-provider';
+import { FilePicker } from '@/components/file-picker';
 
 const metadataErrors: Record<MediaMetadataError, 'media.emptyFile' | 'media.tooLarge' | 'media.unsupportedFormat'> = {
   empty: 'media.emptyFile', tooLarge: 'media.tooLarge', unsupportedFormat: 'media.unsupportedFormat',
@@ -17,15 +18,12 @@ export function MediaUpload({ projects, versionTarget, onUploaded }: { projects:
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [fileName, setFileName] = useState('');
-  const fileId = useId();
   function clearRetryKey(key: string) {
     try { sessionStorage.removeItem(key); sessionStorage.removeItem(`${key}:pending`); } catch { /* Storage is optional. */ }
   }
   function completeUpload(form: HTMLFormElement, key: string) {
     clearRetryKey(key); form.reset();
     if (fileInput.current) fileInput.current.value = '';
-    setFileName('');
     setMessage(t(versionTarget ? 'media.versionSuccess' : 'media.success')); router.refresh(); onUploaded?.();
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -136,14 +134,7 @@ export function MediaUpload({ projects, versionTarget, onUploaded }: { projects:
   return <form className="media-upload" id={versionTarget ? undefined : 'media-upload'} onSubmit={submit} aria-label={t(versionTarget ? 'media.addVersion' : 'media.formLabel')} aria-busy={pending}>
     <fieldset disabled={pending}><legend>{t(versionTarget ? 'media.addVersion' : 'media.uploadTitle')}</legend>
       {versionTarget ? <input type="hidden" name="project" value={versionTarget.projectId} /> : <label>{t('media.projectLabel')}<select name="project" required defaultValue=""><option value="" disabled>{t('media.chooseProject')}</option>{projects.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>}
-      <div className="media-file"><label htmlFor={fileId}>{t('media.fileLabel')}</label>
-        {/* The native input sits invisibly over the styled control, so clicks, keyboard and validation stay native. */}
-        <span className="media-file__control">
-          <input ref={fileInput} id={fileId} type="file" name="file" required accept={Object.keys(mediaFormats).join(',')} onChange={event => setFileName(event.currentTarget.files?.[0]?.name ?? '')} />
-          <span className="media-file__button" aria-hidden="true">{t('media.chooseFileButton')}</span>
-          <span className="media-file__name" aria-hidden="true">{fileName || t('media.noFileChosen')}</span>
-        </span>
-      </div>
+      <FilePicker label={t('media.fileLabel')} inputRef={fileInput} name="file" required accept={Object.keys(mediaFormats).join(',')} />
       <p>{t('media.rules')}</p>
       <button type="submit" className="media-upload-submit" disabled={pending}>{pending ? t('media.uploadingLabel') : t(versionTarget ? 'media.addVersion' : 'media.uploadTitle')}</button>
     </fieldset>

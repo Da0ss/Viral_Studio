@@ -38,3 +38,14 @@ it('shows no receipt form in the dialog without a request id', () => {
   </LocaleProvider>);
   expect(container.querySelector('dialog.kaspi-dialog form.kaspi-receipt')).toBeNull();
 });
+
+it('shows the transfer and receipt as two numbered steps with the request code once', () => {
+  const { container } = render(<LocaleProvider locale="en">
+    <KaspiInstructions reference="VS-143596" requestId={requestId} amountKzt={5000} url="https://example.test/pay" />
+  </LocaleProvider>);
+  const section = container.querySelector('section.kaspi-request') as HTMLElement;
+  expect(section.querySelectorAll('.kaspi-step')).toHaveLength(2);
+  expect(within(section).getAllByText('VS-143596')).toHaveLength(1);
+  expect(within(section).getByLabelText(translate('en', 'pricing.receiptComment')).tagName).toBe('TEXTAREA');
+  expect(within(section).getByRole('link', { name: translate('en', 'pricing.kaspiOpen') }).getAttribute('href')).toBe('https://example.test/pay');
+});

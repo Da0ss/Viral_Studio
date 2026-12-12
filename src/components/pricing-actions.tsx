@@ -1,9 +1,10 @@
 'use client';
 
-import { useActionState, useEffect, useRef, useState, useTransition } from 'react';
+import { useActionState, useEffect, useId, useRef, useState, useTransition } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/components/locale-provider';
+import { FilePicker } from '@/components/file-picker';
 import { requestKaspiPayment, setRenewal, startCardCheckout, type BillingActionState } from '@/actions/billing';
 import { uploadKaspiReceipt, type ReceiptActionState } from '@/actions/billing-receipts';
 import { trackEvent } from '@/lib/analytics-events';
@@ -49,19 +50,49 @@ export function PlanPayButtons({ plan, card, kaspi }: { plan: PaidPlanId; card: 
   </div>;
 }
 
-/** Kaspi request: the reference code inline, and the Kaspi QR in a modal over the page. */
+/** Kaspi request: two numbered steps (transfer, then receipt) and the Kaspi QR in a modal over the page. */
 export function KaspiInstructions({ reference, requestId, amountKzt, url, openQr = false }: { reference: string; requestId?: string | null; amountKzt: number; url?: string | null; openQr?: boolean }) {
   const { t } = useI18n();
+  const titleId = useId();
   const [qrOpen, setQrOpen] = useState(openQr);
-  return <div className="kaspi-request" role="status">
-    <b>{t('pricing.kaspiTitle')}</b>
-    <p>{t('pricing.kaspiText', { amount: formatKzt(amountKzt), reference })}</p>
-    <code>{reference}</code>
-    <button className="ghost-button" type="button" onClick={() => setQrOpen(true)}>{t('pricing.kaspiShowQr')}</button>
-    {url && <a className="landing-login" href={url} target="_blank" rel="noopener noreferrer">{t('pricing.kaspiOpen')}</a>}
-    {requestId && <ReceiptForm requestId={requestId} />}
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  async function copyReference() {
+    try { await navigator.clipboard.writeText(reference); setCopied(true); } catch { /* The code stays selectable by hand. */ }
+  }
+  return <section className="kaspi-request" aria-labelledby={titleId}>
+    <div className="kaspi-request__head" role="status">
+      <h3 id={titleId}>{t('pricing.kaspiTitle')}</h3>
+      <p>{t('pricing.kaspiAfter')}</p>
+    </div>
+    <ol className="kaspi-steps">
+      <li className="kaspi-step">
+        <span className="kaspi-step__num" aria-hidden="true">1</span>
+        <div className="kaspi-step__body">
+          <b className="kaspi-step__title">{t('pricing.kaspiStep1', { amount: formatKzt(amountKzt) })}</b>
+          <p>{t('pricing.kaspiStep1Hint')}</p>
+          <div className="kaspi-code">
+            <span className="kaspi-code__label">{t('pricing.kaspiCode')}</span>
+            <code>{reference}</code>
+            <button className="kaspi-code__copy" type="button" onClick={copyReference}>{copied ? t('pricing.kaspiCopied') : t('pricing.kaspiCopy')}</button>
+          </div>
+          <div className="kaspi-actions">
+            {url && <a className="cta" href={url} target="_blank" rel="noopener noreferrer"><span>{t('pricing.kaspiOpen')}</span></a>}
+            <button className="ghost-button" type="button" onClick={() => setQrOpen(true)}>{t('pricing.kaspiShowQr')}</button>
+          </div>
+        </div>
+      </li>
+      {requestId && <li className="kaspi-step">
+        <span className="kaspi-step__num" aria-hidden="true">2</span>
+        <div className="kaspi-step__body"><ReceiptForm requestId={requestId} /></div>
+      </li>}
+    </ol>
     {qrOpen && <KaspiQrDialog reference={reference} requestId={requestId} amountKzt={amountKzt} url={url} close={() => setQrOpen(false)} />}
-  </div>;
+  </section>;
 }
 
 const receiptAccept = 'image/jpeg,image/png,image/webp,application/pdf';
@@ -69,19 +100,19 @@ const receiptAccept = 'image/jpeg,image/png,image/webp,application/pdf';
 /** Step 2 of a Kaspi payment: the user uploads the transfer receipt so the operator can find the payment. */
 export function ReceiptForm({ requestId }: { requestId: string }) {
   const { t, tm } = useI18n();
+  const commentId = useId();
   const [state, action, pending] = useActionState<ReceiptActionState, FormData>(uploadKaspiReceipt, {});
   const error = state.error ? tm(isMessageKey(state.error) ? state.error : 'msg.billing.receiptFailed') : null;
   return <form className="kaspi-receipt" action={action}>
-    <b>{t('pricing.receiptTitle')}</b>
+    <b className="kaspi-step__title">{t('pricing.receiptTitle')}</b>
     <p>{t('pricing.receiptHint')}</p>
     <input type="hidden" name="requestId" value={requestId} />
-    <label>{t('pricing.receiptFile')}
-      <input type="file" name="file" accept={receiptAccept} required />
-    </label>
-    <label>{t('pricing.receiptComment')}
-      <textarea name="comment" maxLength={500} rows={2} />
-    </label>
-    <button className="ghost-button" type="submit" disabled={pending}>{pending ? t('pricing.receiptSending') : t('pricing.receiptSubmit')}</button>
+    <FilePicker label={t('pricing.receiptFile')} name="file" accept={receiptAccept} required />
+    <div className="kaspi-receipt__field">
+      <label htmlFor={commentId}>{t('pricing.receiptComment')}</label>
+      <textarea id={commentId} name="comment" maxLength={500} rows={3} />
+    </div>
+    <button className="kaspi-receipt__submit" type="submit" disabled={pending}>{pending ? t('pricing.receiptSending') : t('pricing.receiptSubmit')}</button>
     {state.ok && !error && <p className="auth-message success" role="status">{t('pricing.receiptSent')}</p>}
     {error && <p className="auth-message error" role="alert">{error}</p>}
   </form>;
