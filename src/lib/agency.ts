@@ -1,0 +1,167 @@
+import { isUuid } from '@/lib/uuid';
+
+export const dealStatuses = ['negotiation', 'active', 'done', 'cancelled'] as const;
+export type DealStatus = typeof dealStatuses[number];
+export const deliverableStatuses = ['in_progress', 'revisions', 'delivered'] as const;
+export type DeliverableStatus = typeof deliverableStatuses[number];
+
+/** Packages offered on the site; a deal may also carry any other name. */
+export const packagePresets = ['Старт', 'Месяц', 'Сезон'] as const;
+
+export const isDealStatus = (value: unknown): value is DealStatus => typeof value === 'string' && (dealStatuses as readonly string[]).includes(value);
+export const isDeliverableStatus = (value: unknown): value is DeliverableStatus => typeof value === 'string' && (deliverableStatuses as readonly string[]).includes(value);
+
+export type AgencyDeal = {
+  id: string; clientName: string; contact: string | null; packageName: string; budgetKzt: number; videosAgreed: number; status: DealStatus;
+  startsOn: string | null; deadline: string | null; organizationId: string | null; organizationName: string | null; notes: string | null;
+  paidKzt: number; videosTotal: number; videosDelivered: number; videosRevisions: number; spendMicroUsd: number; overdue: boolean;
+};
+export type AgencyPayment = { id: string; amountKzt: number; paidOn: string; note: string | null; createdBy: string };
+export type AgencyDeliverable = { id: string; title: string; status: DeliverableStatus; revisions: number; deadline: string | null; deliveredAt: string | null };
+export type AgencyDealDetail = AgencyDeal & { payments: AgencyPayment[]; deliverables: AgencyDeliverable[] };
+export type AgencyOrganization = { id: string; name: string };
+export type AgencySummary = {
+  negotiation: number; active: number; done: number; cancelled: number;
+  budgetActive: number; budgetWon: number; budgetPipeline: number; debtKzt: number; paidTotal: number; paidMonth: number;
+  videosAgreedActive: number; videosDeliveredActive: number; overdue: number; spendWonMicroUsd: number;
+  avgRevisions: number | null; repeatClients: number; clientsWon: number;
+};
+export type AgencyOverview = { deals: AgencyDeal[]; summary: AgencySummary; organizations: AgencyOrganization[] };
+
+type Row = Record<string, unknown>;
+const obj = (value: unknown): Row => (value && typeof value === 'object' && !Array.isArray(value) ? value as Row : {});
+const arr = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+const num = (value: unknown): number => { const n = Number(value); return Number.isFinite(n) ? n : 0; };
+const str = (value: unknown): string => (typeof value === 'string' ? value : '');
+const optStr = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
+
+export function parseDeal(value: unknown): AgencyDeal | null {
+  const r = obj(value);
+  if (!isUuid(str(r.id)) || !isDealStatus(r.status)) return null;
+  return {
+    id: str(r.id), clientName: str(r.client_name), contact: optStr(r.contact), packageName: str(r.package_name),
+    budgetKzt: num(r.budget_kzt), videosAgreed: num(r.videos_agreed), status: r.status,
+    startsOn: optStr(r.starts_on), deadline: optStr(r.deadline), organizationId: optStr(r.organization_id), organizationName: optStr(r.organization_name),
+    notes: optStr(r.notes), paidKzt: num(r.paid_kzt), videosTotal: num(r.videos_total), videosDelivered: num(r.videos_delivered),
+    videosRevisions: num(r.videos_revisions), spendMicroUsd: num(r.spend_micro_usd), overdue: r.overdue === true,
+  };
+}
+
+export function parseDealDetail(value: unknown): AgencyDealDetail | null {
+  const deal = parseDeal(value);
+  if (!deal) return null;
+  const r = obj(value);
+  const payments = arr(r.payments).map(obj).filter(p => isUuid(str(p.id))).map(p => ({
+    id: str(p.id), amountKzt: num(p.amount_kzt), paidOn: str(p.paid_on), note: optStr(p.note), createdBy: str(p.created_by),
+  }));
+  const deliverables = arr(r.deliverables).map(obj).filter(v => isUuid(str(v.id)) && isDeliverableStatus(v.status)).map(v => ({
+    id: str(v.id), title: str(v.title), status: v.status as DeliverableStatus, revisions: num(v.revisions),
+    deadline: optStr(v.deadline), deliveredAt: optStr(v.delivered_at),
+  }));
+  return { ...deal, payments, deliverables };
+}
+
+export function parseOverview(value: unknown): AgencyOverview {
+  const r = obj(value);
+  const s = obj(r.summary);
+  return {
+    deals: arr(r.deals).map(parseDeal).filter((d): d is AgencyDeal => d !== null),
+    organizations: arr(r.organizations).map(obj).filter(o => isUuid(str(o.id))).map(o => ({ id: str(o.id), name: str(o.name) })),
+    summary: {
+      negotiation: num(s.negotiation), active: num(s.active), done: num(s.done), cancelled: num(s.cancelled),
+      budgetActive: num(s.budget_active), budgetWon: num(s.budget_won), budgetPipeline: num(s.budget_pipeline), debtKzt: num(s.debt_kzt),
+      paidTotal: num(s.paid_total), paidMonth: num(s.paid_month), videosAgreedActive: num(s.videos_agreed_active),
+      videosDeliveredActive: num(s.videos_delivered_active), overdue: num(s.overdue), spendWonMicroUsd: num(s.spend_won_micro_usd),
+      avgRevisions: s.avg_revisions === null || s.avg_revisions === undefined ? null : num(s.avg_revisions),
+      repeatClients: num(s.repeat_clients), clientsWon: num(s.clients_won),
+    },
+  };
+}
+
+/** Share of decided deals that were won (active or done against cancelled); null while nothing is decided. */
+export function winRate(summary: Pick<AgencySummary, 'active' | 'done' | 'cancelled'>): number | null {
+  const decided = summary.active + summary.done + summary.cancelled;
+  return decided === 0 ? null : Math.round(((summary.active + summary.done) / decided) * 100);
+}
+
+/** Average budget of won deals, rounded to tenge; null without won deals. */
+export function averageCheck(summary: Pick<AgencySummary, 'active' | 'done' | 'budgetWon'>): number | null {
+  const won = summary.active + summary.done;
+  return won === 0 ? null : Math.round(summary.budgetWon / won);
+}
+
+export const debtOf = (deal: Pick<AgencyDeal, 'budgetKzt' | 'paidKzt'>) => Math.max(deal.budgetKzt - deal.paidKzt, 0);
+
+const maxMoney = 10_000_000_000;
+const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+
+function moneyField(raw: FormDataEntryValue | null, { required, min }: { required: boolean; min: number }): number | null | 'invalid' {
+  const text = String(raw ?? '').replace(/[\s ₸]/g, '');
+  if (text === '') return required ? 'invalid' : null;
+  if (!/^\d+$/.test(text)) return 'invalid';
+  const n = Number(text);
+  return n >= min && n <= maxMoney ? n : 'invalid';
+}
+
+function dateField(raw: FormDataEntryValue | null): string | null | 'invalid' {
+  const text = String(raw ?? '').trim();
+  if (text === '') return null;
+  if (!datePattern.test(text) || Number.isNaN(Date.parse(`${text}T00:00:00Z`))) return 'invalid';
+  return text;
+}
+
+const textField = (raw: FormDataEntryValue | null) => String(raw ?? '').trim();
+
+export type DealArgs = {
+  target: string | null; client_name: string; contact: string | null; package_name: string; budget_kzt: number; videos_agreed: number;
+  status: DealStatus; starts_on: string | null; deadline: string | null; organization: string | null; notes: string | null;
+};
+
+/** Reads the deal form. Returns the RPC arguments (without the operator) or null when a field is invalid. */
+export function parseDealForm(form: FormData): DealArgs | null {
+  const target = textField(form.get('dealId'));
+  const clientName = textField(form.get('clientName'));
+  const contact = textField(form.get('contact'));
+  const packageName = textField(form.get('packageName'));
+  const notes = textField(form.get('notes'));
+  const status = textField(form.get('status'));
+  const organization = textField(form.get('organizationId'));
+  const budget = moneyField(form.get('budgetKzt'), { required: true, min: 0 });
+  const videosText = textField(form.get('videosAgreed'));
+  const videos = /^\d{1,4}$/.test(videosText) ? Number(videosText) : NaN;
+  const startsOn = dateField(form.get('startsOn'));
+  const deadline = dateField(form.get('deadline'));
+  if ((target !== '' && !isUuid(target)) || clientName.length < 1 || clientName.length > 120 || contact.length > 200
+    || packageName.length < 1 || packageName.length > 60 || notes.length > 2000 || !isDealStatus(status)
+    || (organization !== '' && !isUuid(organization)) || budget === 'invalid' || budget === null
+    || !Number.isInteger(videos) || videos > 1000 || startsOn === 'invalid' || deadline === 'invalid'
+    || (startsOn && deadline && deadline < startsOn)) return null;
+  return {
+    target: target || null, client_name: clientName, contact: contact || null, package_name: packageName, budget_kzt: budget,
+    videos_agreed: videos, status, starts_on: startsOn, deadline, organization: organization || null, notes: notes || null,
+  };
+}
+
+/** Reads the payment form: amount in whole tenge, an optional date and note. */
+export function parsePaymentForm(form: FormData): { target_deal: string; amount_kzt: number; paid_on: string | null; note: string | null } | null {
+  const deal = textField(form.get('dealId'));
+  const amount = moneyField(form.get('amountKzt'), { required: true, min: 1 });
+  const paidOn = dateField(form.get('paidOn'));
+  const note = textField(form.get('note'));
+  if (!isUuid(deal) || amount === 'invalid' || amount === null || paidOn === 'invalid' || note.length > 200) return null;
+  return { target_deal: deal, amount_kzt: amount, paid_on: paidOn, note: note || null };
+}
+
+/** Reads the video form: a title and an optional deadline. */
+export function parseDeliverableForm(form: FormData): { target_deal: string; title: string; deadline: string | null } | null {
+  const deal = textField(form.get('dealId'));
+  const title = textField(form.get('title'));
+  const deadline = dateField(form.get('deadline'));
+  if (!isUuid(deal) || title.length < 1 || title.length > 120 || deadline === 'invalid') return null;
+  return { target_deal: deal, title, deadline };
+}
+
+export type AgencyNotice = 'saved' | 'deleted' | 'invalid' | 'failed' | 'missing';
+const notices: readonly AgencyNotice[] = ['saved', 'deleted', 'invalid', 'failed', 'missing'];
+export const parseAgencyNotice = (value: unknown): AgencyNotice | null =>
+  typeof value === 'string' && (notices as readonly string[]).includes(value) ? value as AgencyNotice : null;

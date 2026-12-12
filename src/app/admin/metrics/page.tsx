@@ -5,6 +5,8 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getServerTranslator } from '@/lib/i18n/server';
 import { parseDaily, parseSummary, parseUsdKztRate } from '@/lib/admin-metrics';
 import { AdminMetricsView, type MetricsState } from '@/components/admin-metrics-view';
+import type { AgencyState } from '@/components/admin-agency-view';
+import { parseOverview, type AgencySummary } from '@/lib/agency';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Metrics', robots: { index: false, follow: false } };
@@ -24,18 +26,26 @@ export default async function AdminMetricsPage() {
   let state: MetricsState = 'ok';
   let summaryData: unknown = null;
   let dailyData: unknown = null;
+  let agencyState: AgencyState = 'ok';
+  let agencySummary: AgencySummary | null = null;
   try {
     const admin = createAdminClient({ requestTimeoutMs: 8_000 });
-    const [summary, daily] = await Promise.all([
+    const [summary, daily, agency] = await Promise.all([
       admin.rpc('admin_metrics_summary'),
       admin.rpc('admin_metrics_daily', { days: 30 }),
+      admin.rpc('admin_agency_overview'),
     ]);
     if (isMissingFunction(summary.error) || isMissingFunction(daily.error)) state = 'notReady';
     else if (summary.error || !summary.data) state = 'failed';
     summaryData = summary.data;
     dailyData = daily.error ? [] : daily.data;
+    // The agency block has its own state, so the rest of the page works before its migration is applied.
+    if (isMissingFunction(agency.error)) agencyState = 'notReady';
+    else if (agency.error || !agency.data) agencyState = 'failed';
+    else agencySummary = parseOverview(agency.data).summary;
   } catch {
     state = 'failed';
+    agencyState = 'failed';
   }
   const generatedAt = summaryData && typeof summaryData === 'object' && typeof (summaryData as { generated_at?: unknown }).generated_at === 'string'
     ? (summaryData as { generated_at: string }).generated_at : null;
@@ -43,5 +53,5 @@ export default async function AdminMetricsPage() {
     summary={state === 'ok' ? parseSummary(summaryData) : null}
     daily={state === 'ok' ? parseDaily(dailyData) : []}
     generatedAt={state === 'ok' ? generatedAt : null}
-    usdKztRate={usdKztRate} />;
+    usdKztRate={usdKztRate} agencyState={agencyState} agencySummary={agencySummary} />;
 }

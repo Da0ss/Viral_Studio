@@ -69,7 +69,8 @@ export function BillingAdminView({ t, locale, inbox, inboxFailed, requests, deci
     <small>{t('admin.billing.title')}</small>
     <h1>{t('admin.billing.title')}</h1>
     <p className="subtitle">{t('admin.billing.subtitle')}</p>
-    <p className="metrics-links"><Link className="text-button" href={'/admin/metrics' as Route}>{t('admin.metrics.toMetrics')}</Link></p>
+    <p className="metrics-links agency-links"><Link className="text-button" href={'/admin/metrics' as Route}>{t('admin.metrics.toMetrics')}</Link>
+      <Link className="text-button" href={'/admin/clients' as Route}>{t('admin.agency.toClients')}</Link></p>
     {notice && noticeText && <div className={`billing-notice ${noticeOk ? 'ok' : 'error'}`} role={noticeOk ? 'status' : 'alert'}>
       <p>{noticeText}</p>
       <div>
