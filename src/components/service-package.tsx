@@ -7,10 +7,13 @@ import { noClientStatus, type CabinetNotice, type ClientStatus } from '@/lib/age
 // PopLab's Instagram, as the team gave it. The agency package is sold through direct messages there.
 export const POPLAB_INSTAGRAM_URL = 'https://www.instagram.com/poplab.team?dmpr=MTQwNWNqdWVtYTlpNw%3D%3D&utm_source=qr';
 
-const items = ['item1', 'item2', 'item3'] as const;
+const items = ['item1', 'item2', 'item3', 'item4'] as const;
+
+// Starting price of the package, as the team set it. Formatted like the Kaspi prices on /pricing.
+export const START_PACKAGE_PRICE_KZT = 49990;
 
 // Turnkey agency package «Старт». It is a service the team delivers, not a self-serve plan,
-// so it has no pay button. A signed-in client leaves a request here: it becomes a deal in negotiation.
+// so it shows a starting price but no pay button. A signed-in client leaves a request here: it becomes a deal in negotiation.
 // The client's cabinet opens only after the team confirms the deal in the admin panel; until then the
 // open request shows here and the client may withdraw it. Instagram stays as the second way to reach the team.
 export async function ServicePackage({ signedIn = false, notice = null, status = noClientStatus }: {
@@ -27,6 +30,7 @@ export async function ServicePackage({ signedIn = false, notice = null, status =
       <article className="service-package__card">
         <div className="service-package__intro">
           <h2 id="service-package-title">{t('package.start.title')}</h2>
+          <p className="service-package__price">{t('package.start.price', { amount: new Intl.NumberFormat('ru-RU').format(START_PACKAGE_PRICE_KZT) })}</p>
           <p>{t('package.start.text')}</p>
         </div>
         <ul>

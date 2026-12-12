@@ -80,8 +80,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
           {plan.priceKzt > 0 ? <p className="plan-kzt">{t('pricing.kzt', { amount: kzt(plan.priceKzt) })}</p> : <p className="plan-kzt" aria-hidden="true">&nbsp;</p>}
           <ul>
             {plan.generationLimit !== null && <li>{t('pricing.freeLimit', { count: plan.generationLimit })}</li>}
-            {plan.id === 'pro' && <li>{t('pricing.feature.more')}</li>}
-            {plan.id === 'studio' && <li>{t('pricing.feature.double')}</li>}
+            {plan.videoLimit !== null && <li>{t('pricing.videoLimit', { count: plan.videoLimit })}</li>}
             {plan.id !== 'free' && <li>{t('pricing.feature.models')}</li>}
           </ul>
           <div className="plan-action">
