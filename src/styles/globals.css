@@ -127,6 +127,20 @@ dialog.project-modal{display:block;inset:0;margin:auto;width:min(calc(100% - 36p
 .plan-action .ghost-button { display: inline-flex; justify-content: center; align-items: center; min-height: 48px; }
 .plan-pay { display: grid; gap: 10px; }
 .plan-badge { margin: 0; font-weight: 700; border-top: 3px solid var(--red); padding-top: 10px; }
+/* Turnkey agency package «Старт» (landing and pricing) */
+.service-package { display: grid; gap: 14px; }
+.service-package > small { color: var(--muted); font-size: 12px; letter-spacing: .08em; font-weight: 700; }
+.service-package__card { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 28px; align-items: start; padding: 28px; border: 2px solid var(--ink); background: var(--lime); }
+.service-package__intro h2 { margin: 0; font-size: 40px; letter-spacing: -0.03em; font-family: var(--font-display); font-variation-settings: "wdth" 75, "wght" 900; }
+.service-package__intro p { margin: 10px 0 0; color: #2b2b2e; line-height: 1.45; }
+.service-package ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid rgba(12, 12, 12, .25); }
+.service-package li { padding: 12px 0; border-bottom: 1px solid rgba(12, 12, 12, .25); font-size: 15px; }
+.service-package__action { display: grid; gap: 14px; }
+.service-package__action p { margin: 0; color: #2b2b2e; line-height: 1.45; }
+.service-package__action .cta { text-decoration: none; width: 100%; min-width: 0; margin: 0; }
+@media (max-width: 860px) {
+  .service-package__card { grid-template-columns: 1fr; padding: 24px; gap: 20px; }
+}
 dialog.kaspi-dialog { width: min(calc(100% - 24px), 420px); max-height: calc(100dvh - 24px); overflow-y: auto; }
 .kaspi-dialog-body .kaspi-receipt { width: 100%; text-align: left; }
 .kaspi-dialog-body { display: grid; gap: 12px; justify-items: center; padding: 24px; text-align: center; }
