@@ -19,8 +19,8 @@ do $$ begin
 end $$;
 
 -- One video of the seed organization, charged 0.04 USD, made after the deal starts.
-insert into public.generation_jobs(project_id,requested_by,input,charged_micro_usd)
-values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','11111111-1111-4111-8111-111111111111','{}',40000);
+insert into public.generation_jobs(project_id,requested_by,input,client_request_id,reservation_day,charged_micro_usd)
+values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','11111111-1111-4111-8111-111111111111','{}','a7000000-0000-4000-8000-000000000001',(now() at time zone 'UTC')::date,40000);
 
 set local role service_role;
 
