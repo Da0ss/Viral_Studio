@@ -133,6 +133,7 @@ dialog.project-modal{display:block;inset:0;margin:auto;width:min(calc(100% - 36p
 .service-package__card { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 28px; align-items: start; padding: 28px; border: 2px solid var(--ink); background: var(--lime); }
 .service-package__intro h2 { margin: 0; font-size: 40px; letter-spacing: -0.03em; font-family: var(--font-display); font-variation-settings: "wdth" 75, "wght" 900; }
 .service-package__intro p { margin: 10px 0 0; color: #2b2b2e; line-height: 1.45; }
+.service-package__intro .service-package__price { margin: 8px 0 0; color: var(--ink); font-size: 24px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; }
 .service-package ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid rgba(12, 12, 12, .25); }
 .service-package li { padding: 12px 0; border-bottom: 1px solid rgba(12, 12, 12, .25); font-size: 15px; }
 .service-package__action { display: grid; gap: 14px; }
