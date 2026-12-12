@@ -44,3 +44,12 @@ it('shows the unread count for billing admins', async () => {
   expect(fetchMock).toHaveBeenCalledWith('/admin/billing/unread', expect.objectContaining({ cache: 'no-store' }));
   vi.unstubAllGlobals();
 });
+
+it('shows the client cabinet link only when the team confirmed a contract', () => {
+  const { unmount } = render(<LocaleProvider locale="en"><Header user={{ email: 'a@example.test' }} /></LocaleProvider>);
+  expect(screen.queryAllByRole('link', { name: 'Client area' })).toHaveLength(0);
+  unmount();
+  render(<LocaleProvider locale="en"><Header user={{ email: 'a@example.test' }} hasCabinet /></LocaleProvider>);
+  expect(screen.getAllByRole('link', { name: 'Client area' }).length).toBeGreaterThan(0);
+  expect(screen.getAllByRole('link', { name: 'Client area' })[0].getAttribute('href')).toBe('/cabinet');
+});

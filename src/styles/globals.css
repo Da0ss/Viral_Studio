@@ -621,3 +621,29 @@ h1.skeleton-head .skeleton--title { display: block; width: min(560px, 86%); heig
   .metrics-funnel li { grid-template-columns: 1fr auto; }
   .metrics-funnel-track { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* Agency request on /pricing and the client cabinet (/cabinet). */
+.service-package__request { display: grid; gap: 10px; padding: 24px 28px; border: 2px solid var(--ink); border-top: 0; scroll-margin-top: 96px; }
+.service-package__request h3 { margin: 0; font-size: 20px; }
+.service-package__request p { margin: 0; line-height: 1.45; }
+.service-package__request .agency-form { margin-top: 4px; }
+.service-package__request .ghost-button { min-height: 44px; }
+.service-package__hint { color: var(--muted); font-size: 14px; }
+.service-package__pending { display: grid; gap: 8px; }
+.client-cabinet .metrics-section > h2 { color: var(--muted); font-size: 12px; letter-spacing: .08em; }
+.cabinet-videos > li.cabinet-video { display: grid; gap: 10px; justify-content: stretch; padding: 16px 0; }
+.cabinet-video-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+.cabinet-video-head small { color: var(--muted); }
+.cabinet-video-link { display: inline-grid; place-items: center; justify-self: start; min-height: 44px; text-decoration: none; }
+.cabinet-notes { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.cabinet-note { max-width: min(88%, 560px); padding: 10px 12px; border: 1px solid var(--line); background: #f1f0eb; }
+.cabinet-note small { color: var(--muted); font-size: 12px; }
+.cabinet-note p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+.client-cabinet .cabinet-note-client { justify-self: end; background: var(--lime); }
+.admin-agency .cabinet-note-operator { justify-self: end; background: var(--lime); }
+.cabinet-revision { display: grid; gap: 8px; max-width: 560px; }
+.cabinet-revision label { display: grid; gap: 6px; font-size: 14px; font-weight: 700; }
+.cabinet-revision textarea { font: inherit; font-size: 16px; font-weight: 400; padding: 8px 10px; border: 1px solid var(--ink); background: #fff; resize: vertical; min-width: 0; }
+.cabinet-revision .ghost-button { justify-self: start; min-height: 44px; }
+.agency-video-extra { display: grid; gap: 8px; flex-basis: 100%; }
+@media (max-width: 640px) { .service-package__request { padding: 20px; } .cabinet-note { max-width: 100%; } }

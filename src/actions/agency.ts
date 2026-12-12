@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import type { Route } from 'next';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getBillingAdminAccess } from '@/lib/billing-admin-auth';
-import { isDeliverableStatus, parseDealForm, parseDeliverableForm, parsePaymentForm, type AgencyNotice } from '@/lib/agency';
+import { isDeliverableStatus, parseDealForm, parseDeliverableForm, parsePaymentForm, parseVideoNoteForm, parseVideoUrlForm, type AgencyNotice } from '@/lib/agency';
 import { isUuid } from '@/lib/uuid';
 
 const listPath = (notice: AgencyNotice) => `/admin/clients?msg=${notice}` as Route;
@@ -24,7 +24,11 @@ const isRefused = (error: { code?: string } | null) => error?.code === '23514' |
 function refresh(dealId?: string) {
   revalidatePath('/admin/clients');
   revalidatePath('/admin/metrics');
-  if (dealId) revalidatePath(`/admin/clients/${dealId}`);
+  revalidatePath('/cabinet');
+  if (dealId) {
+    revalidatePath(`/admin/clients/${dealId}`);
+    revalidatePath(`/cabinet/${dealId}`);
+  }
 }
 
 /** Creates or updates a deal, then opens its card. */
@@ -130,5 +134,43 @@ export async function deleteAgencyItem(form: FormData): Promise<void> {
   }
   refresh(dealId);
   if (kind === 'deal' && notice !== 'failed') redirect(listPath(notice));
+  redirect(dealPath(dealId, notice));
+}
+
+/** Sets or clears the link to a video. The client sees the link in the cabinet. */
+export async function setAgencyVideoUrl(form: FormData): Promise<void> {
+  await requireOperator();
+  const dealId = String(form.get('dealId') ?? '');
+  if (!isUuid(dealId)) redirect(listPath('invalid'));
+  const args = parseVideoUrlForm(form);
+  if (!args) redirect(dealPath(dealId, 'invalid'));
+  let notice: AgencyNotice = 'saved';
+  try {
+    const { data, error } = await createAdminClient({ requestTimeoutMs: 8_000 }).rpc('admin_agency_set_video_url', args);
+    if (error) { console.error('[agency] video link failed', { code: error.code }); notice = isRefused(error) ? 'invalid' : 'failed'; }
+    else if (data === false) notice = 'missing';
+  } catch {
+    notice = 'failed';
+  }
+  refresh(dealId);
+  redirect(dealPath(dealId, notice));
+}
+
+/** The team's reply under a video. The client sees it in the cabinet. */
+export async function addAgencyVideoNote(form: FormData): Promise<void> {
+  const operator = await requireOperator();
+  const dealId = String(form.get('dealId') ?? '');
+  if (!isUuid(dealId)) redirect(listPath('invalid'));
+  const args = parseVideoNoteForm(form);
+  if (!args) redirect(dealPath(dealId, 'invalid'));
+  let notice: AgencyNotice = 'saved';
+  try {
+    const { data, error } = await createAdminClient({ requestTimeoutMs: 8_000 }).rpc('admin_agency_add_video_note', { ...args, operator });
+    if (error) { console.error('[agency] video reply failed', { code: error.code }); notice = isRefused(error) ? 'invalid' : 'failed'; }
+    else if (!data) notice = 'missing';
+  } catch {
+    notice = 'failed';
+  }
+  refresh(dealId);
   redirect(dealPath(dealId, notice));
 }

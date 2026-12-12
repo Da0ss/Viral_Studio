@@ -14,9 +14,9 @@ const navigation: Array<{ href: StudioRoute; key: 'nav.create' | 'nav.projects' 
   { href: '/team', key: 'nav.team' }, { href: '/media', key: 'nav.media' }, { href: '/pricing', key: 'nav.pricing' },
 ];
 
-interface HeaderProps { user: { email?: string | null; name?: string } | null; billingAdmin?: boolean; }
+interface HeaderProps { user: { email?: string | null; name?: string } | null; billingAdmin?: boolean; hasCabinet?: boolean; }
 
-export function Header({ user, billingAdmin = false }: HeaderProps) {
+export function Header({ user, billingAdmin = false, hasCabinet = false }: HeaderProps) {
   const pathname = usePathname();
   const { t } = useI18n();
   const [isMobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -43,6 +43,7 @@ export function Header({ user, billingAdmin = false }: HeaderProps) {
       <div className="account">
         <Link className="icon-button" href="/projects" aria-label={t('nav.search')}><i className="icon ph ph-magnifying-glass" /></Link>
         {user && billingAdmin && <BillingInboxLink />}
+        {user && hasCabinet && <Link className="icon-button" href={'/cabinet' as Route} aria-label={t('nav.cabinet')}><i className="icon ph ph-briefcase" /></Link>}
         {user && <Link className="icon-button" href={'/notifications' as Route} aria-label={t('nav.notifications')}><i className="icon ph ph-bell" /></Link>}
         <span className="hairline" />
         {user ? <><Link href="/profile" className="avatar black" aria-label={t('nav.profile')}>{(user.name || user.email)?.charAt(0).toUpperCase() || t('nav.profileLabel').charAt(0)}</Link><Link className="person" href="/profile"><b>{user.name || user.email?.split('@')[0] || t('nav.profileLabel')}</b><small>{user.email || t('nav.authorized')}</small></Link><form action={logout}><button className="auth-logout" type="submit">{t('nav.logout')}</button></form></> : <Link className="auth-login" href="/login">{t('nav.login')}</Link>}
@@ -50,7 +51,7 @@ export function Header({ user, billingAdmin = false }: HeaderProps) {
       </div>
       <nav id="mobile-nav" className={`mobile-nav ${isMobileMenuOpen ? 'open' : ''}`} aria-label={t('nav.mobile')}>
         {navigation.map((item) => <Link key={item.href} href={item.href} onClick={() => setMobileMenuOpen(false)}>{t(item.key)}</Link>)}
-        {user ? <><Link href="/profile" onClick={() => setMobileMenuOpen(false)}>{t('nav.profileLabel')}</Link><form action={logout}><button className="mobile-logout" type="submit">{t('nav.logout')}</button></form></> : <Link href="/login" onClick={() => setMobileMenuOpen(false)}>{t('nav.login')}</Link>}
+        {user ? <>{hasCabinet && <Link href={'/cabinet' as Route} onClick={() => setMobileMenuOpen(false)}>{t('nav.cabinet')}</Link>}<Link href="/profile" onClick={() => setMobileMenuOpen(false)}>{t('nav.profileLabel')}</Link><form action={logout}><button className="mobile-logout" type="submit">{t('nav.logout')}</button></form></> : <Link href="/login" onClick={() => setMobileMenuOpen(false)}>{t('nav.login')}</Link>}
       </nav>
     </header>
   );

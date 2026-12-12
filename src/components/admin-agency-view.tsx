@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { Route } from 'next';
 import type { MessageKey } from '@/lib/i18n/messages';
-import { addAgencyDeliverable, addAgencyPayment, deleteAgencyItem, saveAgencyDeal, setAgencyDeliverableStatus } from '@/actions/agency';
+import { addAgencyDeliverable, addAgencyPayment, addAgencyVideoNote, deleteAgencyItem, saveAgencyDeal, setAgencyDeliverableStatus, setAgencyVideoUrl } from '@/actions/agency';
 import { averageCheck, dealStatuses, debtOf, deliverableStatuses, packagePresets, winRate,
   type AgencyDeal, type AgencyDealDetail, type AgencyNotice, type AgencyOrganization, type AgencySummary, type DealStatus } from '@/lib/agency';
 import { marginKzt, microUsdToUsd, percent } from '@/lib/admin-metrics';
@@ -15,7 +15,9 @@ function formats(locale: string) {
   const usd = (micro: number) => `$${new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(microUsdToUsd(micro))}`;
   const dateFormat = new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
   const date = (iso: string) => dateFormat.format(new Date(`${iso.slice(0, 10)}T00:00:00Z`));
-  return { int, kzt, usd, date };
+  const timeFormat = new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Almaty' });
+  const time = (iso: string) => (Number.isNaN(Date.parse(iso)) ? '' : timeFormat.format(new Date(iso)));
+  return { int, kzt, usd, date, time };
 }
 
 const statusKey = (status: DealStatus): MessageKey => `admin.agency.status.${status}`;
@@ -152,6 +154,8 @@ export function AgencyListView({ t, locale, state, deals, summary, organizations
               <span className="agency-deal-head">
                 <strong>{deal.clientName}</strong>
                 <span className={`agency-badge agency-badge-${deal.status}`}>{t(statusKey(deal.status))}</span>
+                {deal.source === 'site' && <span className="agency-badge">{t(deal.withdrawnAt ? 'admin.agency.row.withdrawn' : 'admin.agency.row.fromSite')}</span>}
+                {deal.videosRevisions > 0 && <span className="agency-badge agency-badge-video-revisions">{t('admin.agency.row.revisions', { count: int.format(deal.videosRevisions) })}</span>}
                 {deal.overdue && <span className="agency-badge agency-badge-alert">{t('admin.agency.row.overdue')}</span>}
                 {debt > 0 && deal.status !== 'negotiation' && deal.status !== 'cancelled' && <span className="agency-badge agency-badge-alert">{t('admin.agency.row.debt', { amount: kzt(debt) })}</span>}
               </span>
@@ -178,7 +182,7 @@ export function AgencyListView({ t, locale, state, deals, summary, organizations
 export function AgencyDealView({ t, locale, deal, organizations, notice, usdKztRate }: {
   t: Translate; locale: string; deal: AgencyDealDetail; organizations: AgencyOrganization[]; notice: AgencyNotice | null; usdKztRate: number | null;
 }) {
-  const { int, kzt, usd, date } = formats(locale);
+  const { int, kzt, usd, date, time } = formats(locale);
   const debt = debtOf(deal);
   const margin = deal.organizationId ? marginKzt(deal.budgetKzt, deal.spendMicroUsd, usdKztRate) : null;
   const deleteForm = (kind: 'payment' | 'deliverable', id: string) => <form action={deleteAgencyItem}>
@@ -191,6 +195,7 @@ export function AgencyDealView({ t, locale, deal, organizations, notice, usdKztR
     <h1>{deal.clientName}</h1>
     <p className="subtitle">
       <span className={`agency-badge agency-badge-${deal.status}`}>{t(statusKey(deal.status))}</span>
+      {deal.source === 'site' && <span className="agency-badge">{t(deal.withdrawnAt ? 'admin.agency.row.withdrawn' : 'admin.agency.row.fromSite')}</span>}
       {deal.overdue && <span className="agency-badge agency-badge-alert">{t('admin.agency.row.overdue')}</span>}
       {' '}{deal.packageName}{deal.deadline ? ` · ${t('admin.agency.row.deadline', { date: date(deal.deadline) })}` : ''}{deal.contact ? ` · ${deal.contact}` : ''}
     </p>
@@ -229,6 +234,25 @@ export function AgencyDealView({ t, locale, deal, organizations, notice, usdKztR
               <button className="ghost-button" type="submit">{t(`admin.agency.video.to.${status}`)}</button>
             </form>)}
             {deleteForm('deliverable', video.id)}
+          </div>
+          <div className="agency-video-extra">
+            {video.videoUrl && <a className="text-button" href={video.videoUrl} target="_blank" rel="noopener noreferrer nofollow">{t('admin.agency.video.openLink')}</a>}
+            <form className="agency-inline-form" action={setAgencyVideoUrl}>
+              <input type="hidden" name="dealId" value={deal.id} /><input type="hidden" name="deliverableId" value={video.id} />
+              <label>{t('admin.agency.video.link')}<input name="videoUrl" type="url" inputMode="url" maxLength={500} pattern="https://.*" placeholder="https://" defaultValue={video.videoUrl ?? ''} /></label>
+              <button className="ghost-button" type="submit">{t('admin.agency.video.saveLink')}</button>
+            </form>
+            {video.notes.length > 0 && <ol className="cabinet-notes" aria-label={t('admin.agency.video.comments')}>
+              {video.notes.map(note => <li key={note.id} className={`cabinet-note cabinet-note-${note.authorKind}`}>
+                <small>{t(note.authorKind === 'client' ? 'admin.agency.note.client' : 'admin.agency.note.team')}{note.createdAt ? ` · ${time(note.createdAt)}` : ''}</small>
+                <p>{note.body}</p>
+              </li>)}
+            </ol>}
+            <form className="agency-inline-form" action={addAgencyVideoNote}>
+              <input type="hidden" name="dealId" value={deal.id} /><input type="hidden" name="deliverableId" value={video.id} />
+              <label>{t('admin.agency.video.reply')}<input name="body" required maxLength={2000} /></label>
+              <button className="ghost-button" type="submit">{t('admin.agency.video.sendReply')}</button>
+            </form>
           </div>
         </li>)}</ul>}
       <form className="agency-inline-form" action={addAgencyDeliverable}>

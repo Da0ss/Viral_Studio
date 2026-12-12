@@ -15,9 +15,17 @@ export type AgencyDeal = {
   id: string; clientName: string; contact: string | null; packageName: string; budgetKzt: number; videosAgreed: number; status: DealStatus;
   startsOn: string | null; deadline: string | null; organizationId: string | null; organizationName: string | null; notes: string | null;
   paidKzt: number; videosTotal: number; videosDelivered: number; videosRevisions: number; spendMicroUsd: number; overdue: boolean;
+  /** 'site' for a request the client left on the site, 'admin' for a deal the team entered. */
+  source: DealSource; withdrawnAt: string | null;
 };
+export type DealSource = 'admin' | 'site';
+/** A comment under a video: a revision request from the client or a reply from the team. */
+export type VideoNote = { id: string; authorKind: 'client' | 'operator'; body: string; createdAt: string };
 export type AgencyPayment = { id: string; amountKzt: number; paidOn: string; note: string | null; createdBy: string };
-export type AgencyDeliverable = { id: string; title: string; status: DeliverableStatus; revisions: number; deadline: string | null; deliveredAt: string | null };
+export type AgencyDeliverable = {
+  id: string; title: string; status: DeliverableStatus; revisions: number; deadline: string | null; deliveredAt: string | null;
+  videoUrl: string | null; notes: VideoNote[];
+};
 export type AgencyDealDetail = AgencyDeal & { payments: AgencyPayment[]; deliverables: AgencyDeliverable[] };
 export type AgencyOrganization = { id: string; name: string };
 export type AgencySummary = {
@@ -44,6 +52,29 @@ export function parseDeal(value: unknown): AgencyDeal | null {
     startsOn: optStr(r.starts_on), deadline: optStr(r.deadline), organizationId: optStr(r.organization_id), organizationName: optStr(r.organization_name),
     notes: optStr(r.notes), paidKzt: num(r.paid_kzt), videosTotal: num(r.videos_total), videosDelivered: num(r.videos_delivered),
     videosRevisions: num(r.videos_revisions), spendMicroUsd: num(r.spend_micro_usd), overdue: r.overdue === true,
+    source: r.source === 'site' ? 'site' : 'admin', withdrawnAt: optStr(r.withdrawn_at),
+  };
+}
+
+/** Comments of one video; anything malformed is dropped. */
+export function parseVideoNotes(value: unknown): VideoNote[] {
+  return arr(value).map(obj).filter(n => isUuid(str(n.id)) && (n.author_kind === 'client' || n.author_kind === 'operator') && str(n.body) !== '')
+    .map(n => ({ id: str(n.id), authorKind: n.author_kind as VideoNote['authorKind'], body: str(n.body), createdAt: str(n.created_at) }));
+}
+
+/** A video link is shown only when it is https; anything else is treated as no link. */
+export const safeVideoUrl = (value: unknown): string | null => {
+  if (typeof value !== 'string' || value.length > 500) return null;
+  try { return new URL(value).protocol === 'https:' ? value : null; } catch { return null; }
+};
+
+/** One video as both the admin card and the client cabinet read it. */
+export function parseDeliverable(value: unknown): AgencyDeliverable | null {
+  const v = obj(value);
+  if (!isUuid(str(v.id)) || !isDeliverableStatus(v.status)) return null;
+  return {
+    id: str(v.id), title: str(v.title), status: v.status, revisions: num(v.revisions),
+    deadline: optStr(v.deadline), deliveredAt: optStr(v.delivered_at), videoUrl: safeVideoUrl(v.video_url), notes: parseVideoNotes(v.notes),
   };
 }
 
@@ -54,10 +85,7 @@ export function parseDealDetail(value: unknown): AgencyDealDetail | null {
   const payments = arr(r.payments).map(obj).filter(p => isUuid(str(p.id))).map(p => ({
     id: str(p.id), amountKzt: num(p.amount_kzt), paidOn: str(p.paid_on), note: optStr(p.note), createdBy: str(p.created_by),
   }));
-  const deliverables = arr(r.deliverables).map(obj).filter(v => isUuid(str(v.id)) && isDeliverableStatus(v.status)).map(v => ({
-    id: str(v.id), title: str(v.title), status: v.status as DeliverableStatus, revisions: num(v.revisions),
-    deadline: optStr(v.deadline), deliveredAt: optStr(v.delivered_at),
-  }));
+  const deliverables = arr(r.deliverables).map(parseDeliverable).filter((v): v is AgencyDeliverable => v !== null);
   return { ...deal, payments, deliverables };
 }
 
@@ -159,6 +187,22 @@ export function parseDeliverableForm(form: FormData): { target_deal: string; tit
   const deadline = dateField(form.get('deadline'));
   if (!isUuid(deal) || title.length < 1 || title.length > 120 || deadline === 'invalid') return null;
   return { target_deal: deal, title, deadline };
+}
+
+/** Reads the video link form: an https address up to 500 characters, or empty to clear the link. */
+export function parseVideoUrlForm(form: FormData): { target: string; url: string | null } | null {
+  const target = textField(form.get('deliverableId'));
+  const url = textField(form.get('videoUrl'));
+  if (!isUuid(target) || (url !== '' && safeVideoUrl(url) === null) || /\s/.test(url)) return null;
+  return { target, url: url || null };
+}
+
+/** Reads a comment under a video: 1 to 2000 characters. */
+export function parseVideoNoteForm(form: FormData): { target: string; body: string } | null {
+  const target = textField(form.get('deliverableId'));
+  const body = textField(form.get('body'));
+  if (!isUuid(target) || body.length < 1 || body.length > 2000) return null;
+  return { target, body };
 }
 
 export type AgencyNotice = 'saved' | 'deleted' | 'invalid' | 'failed' | 'missing';
