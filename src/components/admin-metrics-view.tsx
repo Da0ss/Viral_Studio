@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import type { Route } from 'next';
 import type { MessageKey } from '@/lib/i18n/messages';
+import { AgencyMetricsSection, type AgencyState } from '@/components/admin-agency-view';
+import type { AgencySummary } from '@/lib/agency';
 import { barHeights, formatDuration, marginKzt, microUsdToUsd, percent, type DailyPoint, type MetricsSummary } from '@/lib/admin-metrics';
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string;
@@ -32,8 +34,9 @@ function DailyChart({ title, points, value, format, totalLabel }: {
 }
 
 /** /admin/metrics: summary cards, five daily charts, then the details by area. */
-export function AdminMetricsView({ t, locale, state, summary, daily, generatedAt, usdKztRate }: {
+export function AdminMetricsView({ t, locale, state, summary, daily, generatedAt, usdKztRate, agencyState = 'notReady', agencySummary = null }: {
   t: Translate; locale: string; state: MetricsState; summary: MetricsSummary | null; daily: DailyPoint[]; generatedAt: string | null; usdKztRate: number | null;
+  agencyState?: AgencyState; agencySummary?: AgencySummary | null;
 }) {
   const int = new Intl.NumberFormat(locale);
   const kzt = (n: number) => `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(n)} ₸`;
@@ -45,7 +48,8 @@ export function AdminMetricsView({ t, locale, state, summary, daily, generatedAt
     <small>{t('admin.metrics.title')}</small>
     <h1>{t('admin.metrics.title')}</h1>
     <p className="subtitle">{t('admin.metrics.subtitle')}</p>
-    <p className="metrics-links"><Link className="text-button" href={'/admin/billing' as Route}>{t('admin.metrics.toKaspi')}</Link></p>
+    <p className="metrics-links agency-links"><Link className="text-button" href={'/admin/clients' as Route}>{t('admin.agency.toClients')}</Link>
+      <Link className="text-button" href={'/admin/billing' as Route}>{t('admin.metrics.toKaspi')}</Link></p>
   </>;
 
   if (state !== 'ok' || !summary) {
@@ -87,6 +91,8 @@ export function AdminMetricsView({ t, locale, state, summary, daily, generatedAt
           : <><strong className={margin < 0 ? 'negative' : undefined}>{kzt(margin)}</strong><p>{t('admin.metrics.card.marginHint', { rate: int.format(usdKztRate ?? 0) })}</p></>}
       </article>
     </section>
+
+    <AgencyMetricsSection t={t} locale={locale} state={agencyState} summary={agencySummary} usdKztRate={usdKztRate} />
 
     <section className="metrics-section">
       <h2>{t('admin.metrics.chart.title')}</h2>
