@@ -20,7 +20,7 @@ do $$ declare before jsonb; after jsonb; r1 uuid; begin
     then raise exception 'Summary shape wrong: %', before; end if;
 
   insert into private.billing_manual_requests(reference,user_id,plan,amount_kzt)
-    values ('VS-0000M1','33333333-3333-4333-8333-333333333333','pro',5000) returning id into r1;
+    values ('VS-0000E7','33333333-3333-4333-8333-333333333333','pro',5000) returning id into r1;
   after := public.admin_metrics_summary();
   if (after->'kaspi'->>'pending')::int <> (before->'kaspi'->>'pending')::int + 1 then raise exception 'Pending not counted: %', after->'kaspi'; end if;
 
