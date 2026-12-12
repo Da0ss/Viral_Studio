@@ -9,6 +9,8 @@ import { isStripeConfigured } from '@/lib/stripe';
 import { CheckoutSuccessEvent, PlanPayButtons, RenewalToggle } from '@/components/pricing-actions';
 import { ServicePackage } from '@/components/service-package';
 import type { MessageKey } from '@/lib/i18n/messages';
+import { noClientStatus, parseCabinetNotice } from '@/lib/agency-client';
+import { getClientStatus } from '@/lib/agency-status';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,9 +52,9 @@ function CurrentPlan({ status, locale, t }: { status: BillingStatus; locale: str
   </section>;
 }
 
-export default async function PricingPage({ searchParams }: { searchParams: Promise<{ checkout?: string }> }) {
-  const [{ t, locale }, user, { checkout }] = await Promise.all([getServerTranslator(), getCurrentUser(), searchParams]);
-  const status = user ? await getBillingStatus() : null;
+export default async function PricingPage({ searchParams }: { searchParams: Promise<{ checkout?: string; request?: string }> }) {
+  const [{ t, locale }, user, { checkout, request }] = await Promise.all([getServerTranslator(), getCurrentUser(), searchParams]);
+  const [status, clientStatus] = user ? await Promise.all([getBillingStatus(), getClientStatus()]) : [null, noClientStatus] as const;
   const card = isStripeConfigured();
   const kaspi = Boolean(getKaspiPayUrl());
 
@@ -97,6 +99,6 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
       <p>{t('pricing.howText')}</p>
     </section>
 
-    <ServicePackage />
+    <ServicePackage signedIn={Boolean(user)} notice={parseCabinetNotice(request)} status={clientStatus} />
   </main>;
 }

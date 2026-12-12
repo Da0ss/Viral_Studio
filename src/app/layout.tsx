@@ -10,6 +10,7 @@ import { LocaleProvider } from '@/components/locale-provider';
 import { GoogleAnalytics } from '@/components/google-analytics';
 import { AnalyticsEventFlush } from '@/components/analytics-event-flush';
 import { isBillingAdmin } from '@/lib/billing';
+import { getClientStatus } from '@/lib/agency-status';
 import { baseOpenGraph, baseTwitter, getSiteUrl, SITE_NAME } from '@/lib/site';
 
 const description = 'Создавайте рекламные ролики и видео для соцсетей с помощью нейросетей.';
@@ -31,13 +32,14 @@ export const dynamic = 'force-dynamic';
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const user = await getCurrentUser();
-  const profile = user ? await getCurrentProfile(user) : null;
+  // The cabinet link shows only when one of the user's studios has a deal the team confirmed.
+  const [profile, clientStatus] = user ? await Promise.all([getCurrentProfile(user), getClientStatus()]) : [null, null] as const;
   return (
     <html lang={profile?.language ?? 'ru'}>
       <body>
         <LocaleProvider locale={profile?.language ?? 'ru'}>
           {/* Allowlist check only (no network): the badge endpoint itself requires a TOTP-verified admin session. */}
-          <Header user={user ? { email: user.email, name: profile?.name } : null} billingAdmin={isBillingAdmin(user)} />
+          <Header user={user ? { email: user.email, name: profile?.name } : null} billingAdmin={isBillingAdmin(user)} hasCabinet={clientStatus?.hasCabinet ?? false} />
           {children}
           <SiteFooter />
         </LocaleProvider>
