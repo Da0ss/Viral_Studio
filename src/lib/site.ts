@@ -29,7 +29,7 @@ export function appOrigin(): string {
 // Private app areas. robots.txt asks crawlers to skip them; the pages also send noindex.
 export const privatePaths = [
   '/api/', '/auth/', '/create', '/projects', '/profile', '/media', '/team', '/generations',
-  '/notifications', '/onboarding', '/forgot-password', '/reset-password', '/change-password', '/admin',
+  '/notifications', '/onboarding', '/forgot-password', '/reset-password', '/change-password', '/admin', '/unsubscribe',
 ] as const;
 
 export const SITE_NAME = 'PopLab';

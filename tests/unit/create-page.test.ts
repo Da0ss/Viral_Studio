@@ -29,6 +29,7 @@ import { dictionaries } from '@/lib/i18n/messages';
 
 const projects = [{ id: '11111111-1111-4111-8111-111111111111', name: 'Alpha' }, { id: '22222222-2222-4222-8222-222222222222', name: 'Beta' }];
 const prompt = 'A calm sea at sunrise with gulls';
+const noParams = (start?: string) => ({ searchParams: Promise.resolve(start === undefined ? {} : { start }) });
 
 const lastQuery: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
 function queryClient(data: unknown[] | null, error: unknown = null) {
@@ -51,7 +52,7 @@ beforeEach(() => {
 
 it('sends a signed-out user to sign in, not to onboarding', async () => {
   mocks.currentUser.mockResolvedValue(null);
-  await expect(CreatePage()).rejects.toThrow('Redirect');
+  await expect(CreatePage(noParams())).rejects.toThrow('Redirect');
   expect(mocks.redirect).toHaveBeenCalledWith('/login?next=%2Fcreate');
   expect(mocks.organizations).not.toHaveBeenCalled();
 });
@@ -59,14 +60,14 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it('sends a user without an organization to onboarding before showing generation', async () => {
   mocks.organizations.mockResolvedValue([]);
-  await expect(CreatePage()).rejects.toThrow('Redirect');
+  await expect(CreatePage(noParams())).rejects.toThrow('Redirect');
   expect(mocks.redirect).toHaveBeenCalledWith('/onboarding');
 });
 
 it('passes the writable projects of organization members to the create screen', async () => {
   mocks.organizations.mockResolvedValue([{ id: 'organization', name: 'Studio', role: 'owner' }]);
   mocks.createClient.mockResolvedValue(queryClient([{ role: 'owner', projects: projects[0] }, { role: 'editor', projects: [projects[1]] }, { role: 'editor', projects: null }]));
-  const page = await CreatePage();
+  const page = await CreatePage(noParams());
   expect(page.type).toBe(CreateVideoPage);
   expect(page.props.projects).toEqual(projects);
   expect(page.props.recent).toEqual([]);
@@ -75,16 +76,38 @@ it('passes the writable projects of organization members to the create screen', 
   expect(mocks.redirect).not.toHaveBeenCalled();
 });
 
+it('sends a user with an organization but no writable project to the onboarding question', async () => {
+  mocks.organizations.mockResolvedValue([{ id: 'organization', name: 'Studio', role: 'owner' }]);
+  mocks.createClient.mockResolvedValue(queryClient([]));
+  await expect(CreatePage(noParams())).rejects.toThrow('Redirect');
+  expect(mocks.redirect).toHaveBeenCalledWith('/onboarding');
+});
+
+it('passes a known onboarding answer to the create screen and ignores an unknown one', async () => {
+  mocks.organizations.mockResolvedValue([{ id: 'organization', name: 'Studio', role: 'owner' }]);
+  mocks.createClient.mockResolvedValue(queryClient([{ role: 'owner', projects: projects[0] }]));
+  expect((await CreatePage(noParams('barber'))).props.starter).toBe('barber');
+  mocks.createClient.mockResolvedValue(queryClient([{ role: 'owner', projects: projects[0] }]));
+  expect((await CreatePage(noParams('<script>'))).props.starter).toBeUndefined();
+});
+
+it('prefills the idea for the onboarding answer and marks the first video as free', () => {
+  render(createElement(CreateVideoPage, { projects, starter: 'coffee', firstVideo: true }));
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe(dictionaries.en['onboarding.idea.coffee']);
+  expect(screen.getByText(dictionaries.en['generation.firstFree'])).toBeTruthy();
+  expect((screen.getAllByRole('combobox')[0] as HTMLSelectElement).value).toBe('ltx');
+});
+
 it('does not mistake a membership lookup failure for an empty membership', async () => {
   mocks.organizations.mockRejectedValue(new Error('Membership unavailable'));
-  await expect(CreatePage()).rejects.toThrow('Membership unavailable');
+  await expect(CreatePage(noParams())).rejects.toThrow('Membership unavailable');
   expect(mocks.redirect).not.toHaveBeenCalled();
 });
 
 it('fails loudly when the project list cannot be loaded', async () => {
   mocks.organizations.mockResolvedValue([{ id: 'organization', name: 'Studio', role: 'owner' }]);
   mocks.createClient.mockResolvedValue(queryClient(null, new Error('boom')));
-  await expect(CreatePage()).rejects.toThrow('boom');
+  await expect(CreatePage(noParams())).rejects.toThrow('boom');
 });
 
 it('shows the no-project message instead of the form when there is no writable project', () => {
