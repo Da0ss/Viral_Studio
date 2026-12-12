@@ -3,6 +3,7 @@ import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import '../styles/globals.css';
 import { Header } from '@/components/header';
+import { SiteFooter } from '@/components/site-footer';
 import { getCurrentProfile } from '@/lib/profile';
 import { getCurrentUser } from '@/lib/supabase/server';
 import { LocaleProvider } from '@/components/locale-provider';
@@ -38,6 +39,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           {/* Allowlist check only (no network): the badge endpoint itself requires a TOTP-verified admin session. */}
           <Header user={user ? { email: user.email, name: profile?.name } : null} billingAdmin={isBillingAdmin(user)} />
           {children}
+          <SiteFooter />
         </LocaleProvider>
         <GoogleAnalytics />
         <AnalyticsEventFlush />
