@@ -3,10 +3,13 @@ import { getServerTranslator } from '@/lib/i18n/server';
 // PopLab's Instagram, as the team gave it. The agency package is sold through direct messages there.
 export const POPLAB_INSTAGRAM_URL = 'https://www.instagram.com/poplab.team?dmpr=MTQwNWNqdWVtYTlpNw%3D%3D&utm_source=qr';
 
-const items = ['item1', 'item2', 'item3'] as const;
+const items = ['item1', 'item2', 'item3', 'item4'] as const;
+
+// Starting price of the package, as the team set it. Formatted like the Kaspi prices on /pricing.
+export const START_PACKAGE_PRICE_KZT = 49990;
 
 // Turnkey agency package «Старт». It is a service the team delivers, not a self-serve plan,
-// so it has no price or pay button: the button opens Instagram, where the team discusses the order.
+// so it shows a starting price but no pay button: the button opens Instagram, where the team discusses the order.
 export async function ServicePackage() {
   const { t } = await getServerTranslator();
   return (
@@ -15,6 +18,7 @@ export async function ServicePackage() {
       <article className="service-package__card">
         <div className="service-package__intro">
           <h2 id="service-package-title">{t('package.start.title')}</h2>
+          <p className="service-package__price">{t('package.start.price', { amount: new Intl.NumberFormat('ru-RU').format(START_PACKAGE_PRICE_KZT) })}</p>
           <p>{t('package.start.text')}</p>
         </div>
         <ul>
