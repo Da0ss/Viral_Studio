@@ -6,7 +6,7 @@ import { baseOpenGraph, baseTwitter } from '@/lib/site';
 import { getBillingStatus, getKaspiPayUrl } from '@/lib/billing';
 import { billingPlans, type BillingStatus } from '@/lib/billing-plans';
 import { isStripeConfigured } from '@/lib/stripe';
-import { CheckoutSuccessEvent, KaspiInstructions, PlanPayButtons, RenewalToggle } from '@/components/pricing-actions';
+import { CheckoutSuccessEvent, PlanPayButtons, RenewalToggle } from '@/components/pricing-actions';
 import type { MessageKey } from '@/lib/i18n/messages';
 
 export const dynamic = 'force-dynamic';
@@ -43,7 +43,8 @@ function CurrentPlan({ status, locale, t }: { status: BillingStatus; locale: str
       : t('pricing.usagePercent', { percent })}</p>
     <p className="plan-period">{period}</p>
     {status.source === 'stripe' && <RenewalToggle cancelAtPeriodEnd={status.cancelAtPeriodEnd} />}
-    {status.pending && <KaspiInstructions plan={status.pending.plan} reference={status.pending.reference} requestId={status.pending.id} amountKzt={status.pending.amountKzt} url={getKaspiPayUrl()} />}
+    {/* The receipt form lives only in the Kaspi payment flow on the plan card; here the open request is one line. */}
+    {status.pending && <p className="pricing-pending">{t('billing.requests.summary', { plan: t(`pricing.plan.${status.pending.plan}`), amount: kzt(status.pending.amountKzt), reference: status.pending.reference })}</p>}
     {status.pending && <p className="pricing-requests-link"><Link href="/billing/requests">{t('billing.requests.link')}</Link></p>}
   </section>;
 }
