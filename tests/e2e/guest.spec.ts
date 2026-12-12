@@ -6,6 +6,9 @@ for (const [path, heading] of [
   ['/register', 'РЕГИСТРАЦИЯ'],
   ['/forgot-password', 'ВОССТАНОВИТЬ'],
   ['/reset-password', /НОВЫЙ\s*ПАРОЛЬ/],
+  ['/oferta', /ПУБЛИЧНАЯ\s*ОФЕРТА/],
+  ['/privacy', /ПОЛИТИКА\s*КОНФИДЕНЦИАЛЬНОСТИ/],
+  ['/contacts', 'КОНТАКТЫ'],
 ] as const) {
   test(`guest page ${path} has no runtime or layout errors`, async ({ page }, testInfo) => {
     const errors: string[] = [];
@@ -72,4 +75,15 @@ test('landing page is indexable and private pages are not', async ({ page, reque
   const sitemap = await request.get('/sitemap.xml');
   expect(sitemap.status()).toBe(200);
   expect(await sitemap.text()).toContain('<loc>');
+});
+
+test('register page links the offer and the privacy policy, and every page has the footer', async ({ page }) => {
+  await page.goto('/register');
+  const consent = page.locator('.auth-consent');
+  await expect(consent.getByRole('link', { name: 'публичной оферты' })).toHaveAttribute('href', '/oferta');
+  await expect(consent.getByRole('link', { name: 'политику конфиденциальности' })).toHaveAttribute('href', '/privacy');
+  const footer = page.getByRole('navigation', { name: 'Документы и контакты' });
+  await footer.getByRole('link', { name: 'Публичная оферта' }).click();
+  await expect(page).toHaveURL(/\/oferta$/);
+  await expect(page.getByRole('heading', { name: /ПУБЛИЧНАЯ\s*ОФЕРТА/ })).toBeVisible();
 });

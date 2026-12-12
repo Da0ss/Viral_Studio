@@ -7,7 +7,7 @@ const viewports = [
   { name: 'tablet-768', width: 768, height: 1024 },
   { name: 'laptop-1280', width: 1280, height: 800 },
 ];
-const pages = ['/', '/pricing', '/login', '/register', '/forgot-password', '/reset-password'];
+const pages = ['/', '/pricing', '/oferta', '/privacy', '/contacts', '/login', '/register', '/forgot-password', '/reset-password'];
 
 for (const vp of viewports) {
   for (const path of pages) {
