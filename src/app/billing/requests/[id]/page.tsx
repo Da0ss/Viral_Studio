@@ -6,6 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getServerTranslator } from '@/lib/i18n/server';
 import { requestStatusKey, type UserRequestRow } from '@/lib/billing-request-status';
 import { ReceiptForm } from '@/components/pricing-actions';
+import { isPaidPlan } from '@/lib/billing-plans';
 import { BillingReplyForm } from '@/components/billing-reply-form';
 import { isUuid } from '@/lib/uuid';
 
@@ -44,7 +45,7 @@ export default async function MyBillingRequestPage({ params }: { params: Promise
     {failed && <p className="auth-message error" role="alert">{t('msg.billing.unavailable')}</p>}
     {row && <>
       <p><b>{t(requestStatusKey(row))}</b> · {t('billing.requests.summary', { plan: t(row.plan === 'studio' ? 'pricing.plan.studio' : 'pricing.plan.pro'), amount: kzt(row.amount_kzt), reference: row.reference })}</p>
-      {row.status === 'pending' && <ReceiptForm requestId={row.id} />}
+      {row.status === 'pending' && <ReceiptForm requestId={row.id} plan={isPaidPlan(row.plan) ? row.plan : undefined} amountKzt={row.amount_kzt} />}
       <section className="billing-recent" aria-labelledby="billing-thread-title">
         <h2 id="billing-thread-title">{t('billing.requests.thread')}</h2>
         {!messages.length && !failed && <p role="status">{t('billing.requests.threadEmpty')}</p>}

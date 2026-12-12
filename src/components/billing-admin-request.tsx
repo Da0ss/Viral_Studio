@@ -37,7 +37,7 @@ export function BillingAdminRequest({ t, locale, request, messages, failed, noti
           <span>{t('admin.billing.requestMeta', { status: statusText(request.status) })}</span>
           {request.decided_at && <span>{t('admin.billing.decidedBy', { operator: request.decided_by ?? '—', date: format.format(new Date(request.decided_at)) })}</span>}
           {request.status === 'pending' && <div className="billing-actions">
-            <RequestForm action={approveKaspiRequest} request={request} className="cta" label={t('admin.billing.approve')} />
+            <RequestForm action={approveKaspiRequest} request={request} className="cta" label={t('admin.billing.approve')} checksPlan />
             <RequestForm action={rejectKaspiRequest} request={request} className="ghost-button" label={t('admin.billing.reject')} reasonLabel={t('admin.billing.rejectReason')} />
           </div>}
         </article>

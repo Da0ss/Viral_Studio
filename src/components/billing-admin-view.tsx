@@ -21,10 +21,17 @@ export interface SubscriptionConflict {
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
 /** One operator button as a form. `reasonLabel` adds the optional rejection reason that the user will see. */
-export function RequestForm({ action, request, className, label, reasonLabel }: { action: (form: FormData) => Promise<void>; request: { id: string; reference: string }; className: string; label: string; reasonLabel?: string }) {
+/** With `checksPlan`, the form also sends the plan and amount shown, so approval stops if the user changed them meanwhile. */
+export function RequestForm({ action, request, className, label, reasonLabel, checksPlan = false }: {
+  action: (form: FormData) => Promise<void>; request: { id: string; reference: string; plan?: string; amount_kzt?: number }; className: string; label: string; reasonLabel?: string; checksPlan?: boolean;
+}) {
   return <form action={action}>
     <input type="hidden" name="requestId" value={request.id} />
     <input type="hidden" name="reference" value={request.reference} />
+    {checksPlan && request.plan && request.amount_kzt !== undefined && <>
+      <input type="hidden" name="plan" value={request.plan} />
+      <input type="hidden" name="amountKzt" value={request.amount_kzt} />
+    </>}
     {reasonLabel && <label className="billing-reject-reason">{reasonLabel}
       <textarea name="reason" rows={2} maxLength={500} />
     </label>}
@@ -53,6 +60,7 @@ export function BillingAdminView({ t, locale, inbox, inboxFailed, requests, deci
     : notice.kind === 'cardActive' ? t('msg.billing.cardActive', { reference: notice.reference })
     : notice.kind === 'rateLimited' ? t('msg.billing.rateLimited', { reference: notice.reference })
     : notice.kind === 'reasonTooLong' ? t('msg.billing.rejectReasonBad', { reference: notice.reference })
+    : notice.kind === 'planChanged' ? t('msg.billing.planChanged', { reference: notice.reference })
     : t('msg.billing.decisionFailed', { reference: notice.reference });
   const noticeOk = notice && ['approved', 'rejected', 'undone'].includes(notice.kind);
   const noticeUndo = notice && (notice.kind === 'approved' || notice.kind === 'rejected') && noticeDecision?.can_undo ? noticeDecision : null;
@@ -99,7 +107,7 @@ export function BillingAdminView({ t, locale, inbox, inboxFailed, requests, deci
         {request.last_comment && <span>{t('admin.billing.receiptComment')}: {request.last_comment}</span>}
         <Link className="text-button" href={`/admin/billing/requests/${request.id}` as Route}>{t('admin.billing.openRequest')}</Link>
         <div className="billing-actions">
-          <RequestForm action={approveKaspiRequest} request={request} className="cta" label={t('admin.billing.approve')} />
+          <RequestForm action={approveKaspiRequest} request={request} className="cta" label={t('admin.billing.approve')} checksPlan />
           <RequestForm action={rejectKaspiRequest} request={request} className="ghost-button" label={t('admin.billing.reject')} reasonLabel={t('admin.billing.rejectReason')} />
         </div>
       </article>)}

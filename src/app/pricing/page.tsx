@@ -43,7 +43,7 @@ function CurrentPlan({ status, locale, t }: { status: BillingStatus; locale: str
       : t('pricing.usagePercent', { percent })}</p>
     <p className="plan-period">{period}</p>
     {status.source === 'stripe' && <RenewalToggle cancelAtPeriodEnd={status.cancelAtPeriodEnd} />}
-    {status.pending && <KaspiInstructions reference={status.pending.reference} requestId={status.pending.id} amountKzt={status.pending.amountKzt} url={getKaspiPayUrl()} />}
+    {status.pending && <KaspiInstructions plan={status.pending.plan} reference={status.pending.reference} requestId={status.pending.id} amountKzt={status.pending.amountKzt} url={getKaspiPayUrl()} />}
     {status.pending && <p className="pricing-requests-link"><Link href="/billing/requests">{t('billing.requests.link')}</Link></p>}
   </section>;
 }

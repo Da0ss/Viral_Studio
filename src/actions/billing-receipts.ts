@@ -6,6 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import {
   buildReceiptPath, hasReceiptSignature, isReceiptMime, maxReceiptBytes, maxReceiptCommentLength, receiptBucket,
 } from '@/lib/billing-receipt';
+import { isPaidPlan } from '@/lib/billing-plans';
 import { isUuid } from '@/lib/uuid';
 
 export type ReceiptActionState = { error?: string; ok?: boolean };
@@ -34,6 +35,12 @@ export async function uploadKaspiReceipt(_previous: ReceiptActionState, form: Fo
   if (file.size > maxReceiptBytes) return { error: 'msg.billing.receiptTooLarge' };
   if (!isReceiptMime(file.type)) return { error: 'msg.billing.receiptBad' };
   const mime = file.type;
+  // The pricing page sends the plan and amount it showed. A plan switch since then would attach this receipt
+  // to a request for another plan and amount, so it is refused and the user sees the request as it is now.
+  const shownPlan = form.get('plan');
+  const shownAmount = Number(form.get('amountKzt'));
+  const checksPlan = form.has('plan');
+  if (checksPlan && (!isPaidPlan(shownPlan) || !Number.isInteger(shownAmount))) return { error: 'msg.billing.receiptBad' };
 
   try {
     const supabase = await createClient({ requestTimeoutMs: 8_000 });
@@ -45,6 +52,13 @@ export async function uploadKaspiReceipt(_previous: ReceiptActionState, form: Fo
     if (!hasReceiptSignature(bytes, mime)) return { error: 'msg.billing.receiptBad' };
 
     const admin = createAdminClient({ requestTimeoutMs: 20_000 });
+    if (checksPlan) {
+      const { data, error: threadError } = await admin.rpc('billing_get_thread', { target_request: requestId });
+      const current = Array.isArray(data) ? data[0] : data;
+      if (threadError) return { error: 'msg.billing.receiptFailed' };
+      if (!current) return { error: 'msg.billing.receiptNotFound' };
+      if (current.plan !== shownPlan || Number(current.amount_kzt) !== shownAmount) return { error: 'msg.billing.receiptPlanChanged' };
+    }
     const path = buildReceiptPath(user.id, requestId, mime);
     const upload = await admin.storage.from(receiptBucket).upload(path, bytes, { contentType: mime, upsert: false });
     if (upload.error) {

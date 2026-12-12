@@ -59,6 +59,25 @@ describe('operator decisions', () => {
     expect(mocks.revalidatePath).toHaveBeenCalledWith('/admin/billing');
   });
 
+  it('approves only the plan and amount the operator saw', async () => {
+    const shown = form(); shown.set('plan', 'pro'); shown.set('amountKzt', '5000');
+    mocks.rpc.mockImplementation(async (name: string) => name === 'billing_get_thread'
+      ? { data: [{ id: requestId, plan: 'studio', amount_kzt: 10000, status: 'pending' }], error: null }
+      : { data: [], error: null });
+    expect(await redirectedTo(approveKaspiRequest(shown))).toBe('/admin/billing?notice=planChanged&ref=VS-1A2B3C');
+    expect(mocks.rpc).not.toHaveBeenCalledWith('billing_approve_manual_request', expect.anything());
+    expect(mocks.sendNow).not.toHaveBeenCalled();
+  });
+
+  it('approves when the request still has the plan and amount shown', async () => {
+    const shown = form(); shown.set('plan', 'studio'); shown.set('amountKzt', '10000');
+    mocks.rpc.mockImplementation(async (name: string) => name === 'billing_get_thread'
+      ? { data: [{ id: requestId, plan: 'studio', amount_kzt: 10000, status: 'pending' }], error: null }
+      : { data: [], error: null });
+    expect(await redirectedTo(approveKaspiRequest(shown))).toBe('/admin/billing?notice=approved&ref=VS-1A2B3C');
+    expect(mocks.rpc).toHaveBeenCalledWith('billing_approve_manual_request', { target_request: requestId, operator: 'admin@example.test' });
+  });
+
   it('refuses an operator whose email is not confirmed', async () => {
     mocks.getUser.mockResolvedValue({ data: { user: { id: adminId, email: 'admin@example.test', email_confirmed_at: null } }, error: null });
     expect(await redirectedTo(approveKaspiRequest(form()))).toBe('/admin/billing');
