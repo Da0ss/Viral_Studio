@@ -1,0 +1,32 @@
+import { getServerTranslator } from '@/lib/i18n/server';
+
+// PopLab's Instagram, as the team gave it. The agency package is sold through direct messages there.
+export const POPLAB_INSTAGRAM_URL = 'https://www.instagram.com/poplab.team?dmpr=MTQwNWNqdWVtYTlpNw%3D%3D&utm_source=qr';
+
+const items = ['item1', 'item2', 'item3'] as const;
+
+// Turnkey agency package «Старт». It is a service the team delivers, not a self-serve plan,
+// so it has no price or pay button: the button opens Instagram, where the team discusses the order.
+export async function ServicePackage() {
+  const { t } = await getServerTranslator();
+  return (
+    <section className="service-package" aria-labelledby="service-package-title">
+      <small>{t('package.eyebrow')}</small>
+      <article className="service-package__card">
+        <div className="service-package__intro">
+          <h2 id="service-package-title">{t('package.start.title')}</h2>
+          <p>{t('package.start.text')}</p>
+        </div>
+        <ul>
+          {items.map(item => <li key={item}>{t(`package.start.${item}`)}</li>)}
+        </ul>
+        <div className="service-package__action">
+          <p>{t('package.start.note')}</p>
+          <a className="cta" href={POPLAB_INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" aria-label={t('package.start.ctaLabel')}>
+            <span>{t('package.start.cta')}</span><i className="icon ph ph-instagram-logo" aria-hidden="true" />
+          </a>
+        </div>
+      </article>
+    </section>
+  );
+}
