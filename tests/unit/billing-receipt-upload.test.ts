@@ -16,9 +16,11 @@ const userId = '3f1c2b4e-5a6d-4e7f-8a9b-0c1d2e3f4a5b';
 const requestId = '9d8c7b6a-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3];
 
-function form(options: { file?: File | string | null; comment?: string; id?: string } = {}) {
+function form(options: { file?: File | string | null; comment?: string; id?: string; plan?: string; amountKzt?: string } = {}) {
   const data = new FormData();
   data.set('requestId', options.id ?? requestId);
+  if (options.plan !== undefined) data.set('plan', options.plan);
+  if (options.amountKzt !== undefined) data.set('amountKzt', options.amountKzt);
   const file = options.file === undefined ? new File([new Uint8Array(png)], 'receipt.png', { type: 'image/png' }) : options.file;
   if (file !== null) data.set('file', file);
   if (options.comment !== undefined) data.set('comment', options.comment);
@@ -45,6 +47,23 @@ describe('uploadKaspiReceipt', () => {
     });
     expect(mocks.remove).not.toHaveBeenCalled();
     expect(mocks.revalidatePath).toHaveBeenCalledWith('/admin/billing');
+  });
+
+  it('refuses the receipt when the request moved to another plan after the page showed it', async () => {
+    mocks.rpc.mockImplementation(async (name: string) => name === 'billing_get_thread'
+      ? { data: [{ id: requestId, plan: 'studio', amount_kzt: 10000, status: 'pending' }], error: null }
+      : { data: 'message-id', error: null });
+    expect(await uploadKaspiReceipt({}, form({ plan: 'pro', amountKzt: '5000' }))).toEqual({ error: 'msg.billing.receiptPlanChanged' });
+    expect(mocks.upload).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalledWith('billing_add_receipt', expect.anything());
+  });
+
+  it('accepts the receipt when the plan and amount still match', async () => {
+    mocks.rpc.mockImplementation(async (name: string) => name === 'billing_get_thread'
+      ? { data: [{ id: requestId, plan: 'pro', amount_kzt: 5000, status: 'pending' }], error: null }
+      : { data: 'message-id', error: null });
+    expect(await uploadKaspiReceipt({}, form({ plan: 'pro', amountKzt: '5000' }))).toEqual({ ok: true });
+    expect(mocks.upload).toHaveBeenCalledTimes(1);
   });
 
   it('sends a null comment when none was given', async () => {
