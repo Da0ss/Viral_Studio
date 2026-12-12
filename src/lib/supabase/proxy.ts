@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getSupabasePublicConfig, hasSupabasePublicConfig } from './config';
 
 // '/' is the public landing page; robots.txt and sitemap.xml are for crawlers.
-const publicPaths = new Set(['/', '/pricing', '/login', '/register', '/forgot-password', '/reset-password', '/robots.txt', '/sitemap.xml']);
+const publicPaths = new Set(['/', '/pricing', '/login', '/register', '/forgot-password', '/reset-password', '/robots.txt', '/sitemap.xml', '/kaspi-preview']);
 
 // Google Search Console ownership file (public/google<token>.html). It must stay reachable.
 const searchConsoleFile = /^\/google[0-9a-f]{8,32}\.html$/;
