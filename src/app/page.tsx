@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/supabase/server';
 import { getServerTranslator } from '@/lib/i18n/server';
 import { baseOpenGraph, baseTwitter } from '@/lib/site';
+import { ServicePackage } from '@/components/service-package';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t, locale } = await getServerTranslator();
@@ -53,6 +54,7 @@ export default async function Home() {
         <h2 id="landing-business-title">{t('landing.businessTitle')}</h2>
         <p>{t('landing.businessText')}</p>
       </section>
+      <ServicePackage />
       <section className="landing-final">
         <h2>{t('landing.finalTitle')}</h2>
         <Link className="cta" href="/register"><span>{t('landing.register')}</span><i className="icon ph ph-arrow-right" aria-hidden="true" /></Link>

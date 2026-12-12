@@ -7,6 +7,7 @@ import { getBillingStatus, getKaspiPayUrl } from '@/lib/billing';
 import { billingPlans, type BillingStatus } from '@/lib/billing-plans';
 import { isStripeConfigured } from '@/lib/stripe';
 import { CheckoutSuccessEvent, PlanPayButtons, RenewalToggle } from '@/components/pricing-actions';
+import { ServicePackage } from '@/components/service-package';
 import type { MessageKey } from '@/lib/i18n/messages';
 
 export const dynamic = 'force-dynamic';
@@ -95,5 +96,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
       <h2 id="pricing-how-title">{t('pricing.howTitle')}</h2>
       <p>{t('pricing.howText')}</p>
     </section>
+
+    <ServicePackage />
   </main>;
 }
