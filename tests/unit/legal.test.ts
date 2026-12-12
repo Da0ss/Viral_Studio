@@ -20,3 +20,12 @@ describe('company details for the legal pages', () => {
     expect(Object.keys(companyFieldLabels).sort()).toEqual(Object.keys(filled).sort());
   });
 });
+
+describe('published company details', () => {
+  it('fills every field, so the legal pages are complete and indexable', async () => {
+    const { companyDetails } = await import('@/lib/legal');
+    expect(missingCompanyFields(companyDetails)).toEqual([]);
+    expect(companyDetails.iban).toMatch(/^KZ\d{2}[0-9A-Z]{16}$/);
+    expect(companyDetails.bin).toMatch(/^\d{12}$/);
+  });
+});

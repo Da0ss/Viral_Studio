@@ -27,15 +27,15 @@ export interface CompanyDetails {
 }
 
 export const companyDetails: CompanyDetails = {
-  legalName: null,
-  bin: null,
-  address: null,
-  phone: null,
-  email: null,
-  bankName: null,
-  iban: null,
-  bik: null,
-  effectiveDate: null,
+  legalName: 'ИП PopLab',
+  bin: '070810550670',
+  address: 'г. Алматы, ул. Розыбакиева, 227',
+  phone: '+7 705 901 92 82',
+  email: 'poplab.team@gmail.com',
+  bankName: 'Kaspi Bank',
+  iban: 'KZ15722F100000557870',
+  bik: 'CASPKZKA',
+  effectiveDate: '12 декабря 2026 г.',
 };
 
 export type CompanyField = keyof CompanyDetails;
