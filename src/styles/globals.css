@@ -530,3 +530,48 @@ h1.skeleton-head .skeleton--title { display: block; width: min(560px, 86%); heig
 .unsubscribe-page form, .onboarding-email-admin form { display: grid; gap: 14px; margin-top: 24px; }
 .onboarding-email-admin pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 16px; border: 1px solid var(--line); background: var(--paper); font: inherit; font-size: 14px; line-height: 1.5; }
 .onboarding-email-admin label { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+
+/* Admin metrics (/admin/metrics) */
+.metrics-links { margin: 14px 0 0; }
+.metrics-updated { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+.metrics-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; margin-top: 28px; }
+.metrics-card { padding: 18px; border: 1px solid var(--ink); background: var(--paper); box-shadow: 4px 4px 0 var(--ink); }
+.metrics-card h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.metrics-card strong { display: block; margin-top: 10px; font-size: 34px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.metrics-card strong.negative { color: #c8070c; }
+.metrics-card p { margin: 8px 0 0; font-size: 14px; line-height: 1.4; color: #4a4a4f; }
+.metrics-card-wide { grid-column: span 2; }
+.metrics-section { margin-top: 40px; max-width: 1000px; }
+.metrics-section > h2 { margin: 0 0 14px; font-size: 18px; letter-spacing: .04em; }
+.metrics-charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.metrics-chart { margin: 0; padding: 14px; border: 1px solid var(--line); background: #fff; }
+.metrics-chart figcaption { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 700; }
+.metrics-chart figcaption small { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.metrics-chart svg { display: block; width: 100%; height: 96px; margin-top: 10px; }
+.metrics-chart-bar { fill: var(--ink); }
+.metrics-chart-hit { fill: transparent; }
+.metrics-chart g:hover .metrics-chart-bar { fill: var(--red); }
+.metrics-chart-base { stroke: var(--line); stroke-width: 1; }
+.metrics-chart-axis { display: flex; justify-content: space-between; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.metrics-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 24px; margin: 0; }
+.metrics-list > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.metrics-list dt { color: #4a4a4f; }
+.metrics-list dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.metrics-funnel { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.metrics-funnel li { display: grid; grid-template-columns: minmax(150px, 220px) 1fr auto; align-items: center; gap: 14px; }
+.metrics-funnel-track { height: 10px; background: var(--line); }
+.metrics-funnel-track span { display: block; height: 100%; background: var(--ink); }
+.metrics-funnel strong { font-variant-numeric: tabular-nums; }
+.metrics-note { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+.metrics-plans { margin: 12px 0 0; padding-left: 18px; line-height: 1.6; }
+.metrics-table, .metrics-table-wrap { margin-top: 16px; overflow-x: auto; }
+.metrics-table summary { cursor: pointer; font-weight: 700; }
+.admin-metrics table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.admin-metrics th, .admin-metrics td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.admin-metrics th:first-child, .admin-metrics td:first-child { text-align: left; }
+.admin-metrics th { font-size: 12px; color: var(--muted); font-weight: 700; }
+@media (max-width: 640px) {
+  .metrics-card-wide { grid-column: auto; }
+  .metrics-funnel li { grid-template-columns: 1fr auto; }
+  .metrics-funnel-track { grid-column: 1 / -1; grid-row: 2; }
+}
