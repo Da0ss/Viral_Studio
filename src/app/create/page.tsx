@@ -4,6 +4,7 @@ import { createClient, getCurrentUser } from '@/lib/supabase/server';
 import CreateVideoPage from '@/components/create-video-page';
 import { getBillingStatus } from '@/lib/billing';
 import { getRecentGenerations } from '@/lib/generations';
+import { parseStarterNiche } from '@/lib/onboarding';
 
 export interface CreateProject { id: string; name: string }
 
@@ -23,16 +24,21 @@ async function getGenerationProjects(): Promise<CreateProject[]> {
   });
 }
 
-export default async function CreatePage() {
+export default async function CreatePage({ searchParams }: { searchParams: Promise<{ start?: string | string[] }> }) {
   // A signed-out user has no organizations either; send them to sign in, not to onboarding.
   if (!await getCurrentUser()) redirect('/login?next=%2Fcreate');
   if (!(await getOrganizations()).length) redirect('/onboarding');
-  const [projects, billing, recent] = await Promise.all([getGenerationProjects(), getBillingStatus(), getRecentGenerations()]);
+  const [projects, billing, recent, params] = await Promise.all([getGenerationProjects(), getBillingStatus(), getRecentGenerations(), searchParams]);
+  // No project to generate in yet: the onboarding question creates "My studio" and comes back here.
+  if (!projects.length) redirect('/onboarding');
+  const starter = parseStarterNiche(params.start) ?? undefined;
+  // The free plan covers the first video; say so until the user has made one.
+  const firstVideo = billing?.plan === 'free' && billing.generationsUsed === 0 && recent.length === 0;
   const plan = billing ? {
     generationsLeft: billing.generationLimit === null ? null : Math.max(0, billing.generationLimit - billing.generationsUsed),
     generationLimit: billing.generationLimit,
     // Paid plans show only a percentage: the dollar budget is internal.
     usedPercent: Math.min(100, Math.round((billing.usedMicroUsd / Math.max(1, billing.budgetMicroUsd)) * 100)),
   } : null;
-  return <CreateVideoPage projects={projects} plan={plan} recent={recent} />;
+  return <CreateVideoPage projects={projects} plan={plan} recent={recent} starter={starter} firstVideo={firstVideo} />;
 }

@@ -162,9 +162,22 @@ test('two real Auth users create a project, share media/chat, and receive privat
     await owner.getByLabel('Пароль').fill(password);
     await owner.getByRole('button', { name: 'Войти' }).click();
     await expect(owner).toHaveURL(/\/onboarding$/);
-    await owner.getByLabel('Название организации').fill(projectOrganizationName);
-    await owner.getByRole('button', { name: 'Создать организацию' }).click();
-    await expect(owner).toHaveURL(/\/projects$/);
+    await expect(owner.getByText('Для чего:')).toBeVisible();
+    await owner.getByRole('button', { name: 'Салон красоты' }).click();
+    await expect(owner).toHaveURL(/\/create\?start=salon$/, { timeout: 15_000 });
+    await expect(owner.locator('#create-idea')).toHaveValue(/окрашивание/);
+    await expect(owner.getByText('Первый ролик бесплатный')).toBeVisible();
+    // Onboarding created the studio "Моя студия". Fixture cleanup finds organizations by name, so rename it.
+    const { data: ownerProfile, error: ownerProfileError } = await admin!.from('profiles').select('id').eq('email', ownerEmail!).single();
+    expect(ownerProfileError).toBeNull();
+    const { data: studios, error: studioError } = await admin!.from('organizations').update({ name: projectOrganizationName })
+      .eq('created_by', ownerProfile!.id).select('id');
+    expect(studioError).toBeNull();
+    expect(studios).toHaveLength(1);
+    const { data: studioProjects, error: studioProjectsError } = await admin!.from('projects').select('name').eq('organization_id', studios![0].id);
+    expect(studioProjectsError).toBeNull();
+    expect(studioProjects).toEqual([{ name: 'Моя студия' }]);
+    await owner.goto('/projects');
 
     await owner.getByRole('button', { name: 'Создать проект' }).click();
     const dialog = owner.getByRole('dialog');

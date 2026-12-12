@@ -9,11 +9,14 @@ import { getGenerationPreview } from '@/actions/generation';
 import { trackEvent } from '@/lib/analytics-events';
 import { isMessageKey, type MessageKey } from '@/lib/i18n/messages';
 import { videoModels, videoPromptLimits, type VideoModelId } from '@/lib/video-models';
+import { starterIdeaKey, type StarterNiche } from '@/lib/onboarding';
 
 interface EnqueueResponse { jobId?: unknown; error?: unknown }
 interface AdvanceResponse { status?: unknown }
 
 const pricedModels = videoModels.filter(model => model.priced);
+// LTX is the cheapest model, so the first (free) video uses it unless the user picks another.
+const defaultModel = pricedModels.find(model => model.id === 'ltx')?.id ?? pricedModels[0]?.id ?? '';
 
 // Style is sent as a short English hint after the user's own text: the generate API takes only a prompt.
 export const createStyles = [
@@ -67,17 +70,21 @@ function statusKey(status: string, dispatchState?: string): MessageKey {
   return ['queued', 'running', 'failed', 'cancelled'].includes(status) ? `generation.status.${status}` as MessageKey : 'generation.statusUnknown';
 }
 
-export default function CreateVideoPage({ projects, plan = null, recent = [] }: {
+export default function CreateVideoPage({ projects, plan = null, recent = [], starter, firstVideo = false }: {
   projects: { id: string; name: string }[];
   plan?: CreatePlanSummary | null;
   recent?: CreateRecentItem[];
+  /** The onboarding answer; it fills the idea field with a ready idea. */
+  starter?: StarterNiche;
+  /** True until the user has made a video on the free plan. */
+  firstVideo?: boolean;
 }) {
   const { locale, t, tm } = useI18n();
   const router = useRouter();
-  const [model, setModel] = useState<VideoModelId | ''>(pricedModels[0]?.id ?? '');
+  const [model, setModel] = useState<VideoModelId | ''>(defaultModel);
   const [projectId, setProjectId] = useState<string>(projects[0]?.id ?? '');
   const [style, setStyle] = useState<StyleId>('none');
-  const [prompt, setPrompt] = useState('');
+  const [prompt, setPrompt] = useState(() => starter ? t(starterIdeaKey(starter)).slice(0, ideaMaxLength) : '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needsUpgrade, setNeedsUpgrade] = useState(false);
@@ -230,6 +237,7 @@ export default function CreateVideoPage({ projects, plan = null, recent = [] }: 
             <span>{loading ? t('generation.submitting') : t('generation.createVideo')}</span><i className="icon ph ph-arrow-right" aria-hidden="true" />
           </button>
           <span className="create-studio__cost">
+            {firstVideo && <span className="create-studio__free">{t('generation.firstFree')}</span>}
             <b>{t('generation.costOne')}</b>
             {plan && <small>{plan.generationsLeft !== null && plan.generationLimit !== null
               ? t('generation.planRemaining', { left: plan.generationsLeft, limit: plan.generationLimit })
@@ -257,6 +265,11 @@ export default function CreateVideoPage({ projects, plan = null, recent = [] }: 
           {job && !jobActive && job.status !== 'completed' && <p className="create-studio__placeholder" role="alert">
             {job.status === 'cancelled' ? t('generation.status.cancelled') : t('generation.previewFailed')}</p>}
         </div>
+        {job?.status === 'completed' && (firstVideo || (plan && plan.generationLimit !== null)) && <div className="create-studio__next">
+          <b>{t('generation.afterFirstTitle')}</b>
+          <p>{t('generation.afterFirstPlans')} <Link href="/pricing">{t('generation.afterFirstPlansLink')}</Link></p>
+          <p>{t('generation.afterFirstBrand')} <Link href="/media">{t('generation.afterFirstBrandLink')}</Link></p>
+        </div>}
         {job && <p className="create-studio__preview-meta">
           {jobActive && <small>{t('generation.previewEstimate')}</small>}
           <Link href={`/generations/${job.id}` as Route}>{t('generation.openDetails')}</Link>

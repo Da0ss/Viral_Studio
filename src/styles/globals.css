@@ -506,3 +506,27 @@ h1.skeleton-head .skeleton--title { display: block; width: min(560px, 86%); heig
 /* Register: the notice that sign-up accepts the offer and the privacy policy. */
 .auth-consent { margin: 14px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
 .auth-consent a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+
+/* Onboarding: the one question "What is it for" with answer chips. */
+.onboarding-question { margin-top: 28px; }
+.onboarding-question fieldset { display: grid; gap: 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.onboarding-question__label { margin-bottom: 4px; padding: 0; font-weight: 700; font-size: 18px; }
+.onboarding-question__options { display: flex; flex-wrap: wrap; gap: 10px; }
+.onboarding-question__option { min-height: 48px; padding: 0 20px; border: 1px solid var(--ink); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-size: 16px; cursor: pointer; transition: background .15s ease; }
+.onboarding-question__option:hover:not(:disabled) { background: var(--lime); }
+.onboarding-question__option:focus-visible, .onboarding-question__skip:focus-visible { outline: 0; box-shadow: var(--focus); }
+.onboarding-question fieldset:disabled button { opacity: .5; cursor: default; }
+.onboarding-question__skip { justify-self: start; }
+.onboarding-question__status { margin: 14px 0 0; color: var(--muted); font-size: 14px; }
+
+/* Create: the free first video note and the hint after a finished video. */
+.create-studio__free { display: inline-block; justify-self: start; padding: 2px 8px; background: var(--lime); color: var(--ink); font-size: 13px; font-weight: 700; }
+.create-studio__next { display: grid; gap: 8px; margin-top: 16px; padding: 16px 18px; border: 1px solid var(--ink); background: var(--paper); }
+.create-studio__next b { font-size: 16px; }
+.create-studio__next p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.create-studio__next a { color: var(--ink); font-weight: 700; }
+
+/* Unsubscribe and the onboarding email admin page. */
+.unsubscribe-page form, .onboarding-email-admin form { display: grid; gap: 14px; margin-top: 24px; }
+.onboarding-email-admin pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 16px; border: 1px solid var(--line); background: var(--paper); font: inherit; font-size: 14px; line-height: 1.5; }
+.onboarding-email-admin label { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
