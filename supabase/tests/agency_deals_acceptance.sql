@@ -75,7 +75,7 @@ begin
 
   if not public.admin_agency_delete('payment',pay) or public.admin_agency_delete('payment',pay) then raise exception 'Payment delete wrong'; end if;
   if not public.admin_agency_delete('deal',deal) then raise exception 'Deal delete failed'; end if;
-  if exists (select 1 from private.agency_deliverables where deal_id = deal) then raise exception 'Videos not deleted with the deal'; end if;
+  if public.admin_agency_deal(deal) is not null or public.admin_agency_delete('deliverable',v1) then raise exception 'Videos not deleted with the deal'; end if;
 end $$;
 
 do $$ begin
