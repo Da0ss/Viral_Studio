@@ -582,3 +582,24 @@ describe('sign-up: verify the emailed code', () => {
     expect(mocks.revalidate).not.toHaveBeenCalled();
   });
 });
+
+describe('login with an authenticator app', () => {
+  const token = (sessionId: string) => `h.${Buffer.from(JSON.stringify({ session_id: sessionId })).toString('base64url')}.s`;
+
+  it('sends an account with a verified TOTP factor to the code page and keeps next', async () => {
+    mocks.signIn.mockResolvedValue({ data: { user: { id: 'user', factors: [{ id: 'f', factor_type: 'totp', status: 'verified' }] }, session: { access_token: token('sess-a') } }, error: null });
+    await expect(login({}, form('/projects?x=1'))).rejects.toThrow('NEXT_REDIRECT:/mfa?next=%2Fprojects%3Fx%3D1');
+    expect(mocks.cookieSet).not.toHaveBeenCalledWith('mfa_none', expect.anything(), expect.anything());
+  });
+
+  it('remembers "no factor" for the new session so the proxy skips an Auth call', async () => {
+    mocks.signIn.mockResolvedValue({ data: { user: { id: 'user', factors: [] }, session: { access_token: token('sess-a') } }, error: null });
+    await expect(login({}, form('/projects'))).rejects.toThrow('NEXT_REDIRECT:/projects');
+    expect(mocks.cookieSet).toHaveBeenCalledWith('mfa_none', expect.stringMatching(/^user\.sess-a\.\d+\.[0-9a-f]{64}$/), expect.objectContaining({ httpOnly: true, path: '/' }));
+  });
+
+  it('logout also deletes the no-factor marker', async () => {
+    await expect(logout()).rejects.toThrow('NEXT_REDIRECT:/login');
+    expect(mocks.cookieDelete).toHaveBeenCalledWith('mfa_none');
+  });
+});
