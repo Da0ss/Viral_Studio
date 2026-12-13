@@ -53,3 +53,20 @@ it('redacts database errors', async () => {
   expect(result.error).toBeTruthy();
   expect(JSON.stringify(result)).not.toContain('SQL');
 });
+it('adds short-lived previews for videos without returning their Storage paths', async () => {
+  const path = `projects/${projectId}/${assetId}/generation.mp4`;
+  const list = { select: vi.fn(), order: vi.fn(), range: vi.fn().mockResolvedValue({ data: [{ id: assetId, project_id: projectId, name: 'Generated video', kind: 'video' }], count: 1, error: null }) };
+  list.select.mockReturnValue(list); list.order.mockReturnValue(list);
+  const paths = { select: vi.fn(), in: vi.fn().mockResolvedValue({ data: [{ id: assetId, project_id: projectId, storage_path: path }], error: null }) };
+  paths.select.mockReturnValue(paths);
+  const members = { select: vi.fn(), eq: vi.fn(), in: vi.fn().mockResolvedValue({ data: [{ project_id: projectId, role: 'owner' }], error: null }) };
+  members.select.mockReturnValue(members); members.eq.mockReturnValue(members);
+  let assetsCalls = 0;
+  const from = vi.fn((table: string) => table === 'assets' ? (assetsCalls++ === 0 ? list : paths) : members);
+  const createSignedUrls = vi.fn().mockResolvedValue({ data: [{ path, signedUrl: 'https://media.example/preview.mp4', error: null }], error: null });
+  mocks.client.mockResolvedValue({ auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user' } }, error: null }) }, from, storage: { from: () => ({ createSignedUrls }) } });
+  const result = await getMedia(1);
+  expect(result.items[0]).toMatchObject({ id: assetId, previewUrl: 'https://media.example/preview.mp4' });
+  expect(JSON.stringify(result)).not.toContain(path);
+  expect(createSignedUrls).toHaveBeenCalledWith([path], 600);
+});

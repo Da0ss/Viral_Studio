@@ -303,12 +303,11 @@ test('two real Auth users create a project, share media/chat, and receive privat
     await expect(owner.getByRole('status').filter({ hasText: 'Файл успешно загружен.' })).toBeVisible();
     const mediaCard = owner.locator('article').filter({ has: owner.getByRole('heading', { name: mediaName }) });
     await expect(mediaCard).toBeVisible();
-    await mediaCard.getByRole('button', { name: 'Подготовить скачивание' }).click();
-    const downloadLink = mediaCard.getByRole('link', { name: 'Скачать файл' });
-    await expect(downloadLink).toBeVisible();
+    // One click: the button prepares the link and starts the download itself.
     const downloadWait = owner.waitForEvent('download');
-    await downloadLink.click();
+    await mediaCard.getByRole('button', { name: 'Скачать' }).click();
     const download = await downloadWait;
+    await expect(mediaCard.getByRole('link', { name: 'нажмите здесь' })).toBeVisible();
     expect(download.suggestedFilename()).toBe(mediaName);
     const downloadedPath = await download.path();
     expect(downloadedPath).toBeTruthy();

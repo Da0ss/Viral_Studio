@@ -183,9 +183,10 @@ export default function CreateVideoPage({ projects, plan = null, recent = [], st
     void generate(prompt);
   }
 
-  function runExample(text: string) {
-    setPrompt(text);
-    void generate(text);
+  // An example only fills the field: a video starts only on the «Создать» button, because it is paid.
+  function fillExample(text: string) {
+    setPrompt(text.slice(0, ideaMaxLength));
+    ideaField.current?.focus();
   }
 
   function reuse(item: CreateRecentItem) {
@@ -218,8 +219,8 @@ export default function CreateVideoPage({ projects, plan = null, recent = [], st
         </div>
         <div className="create-studio__examples" role="group" aria-labelledby="create-examples-label">
           <span id="create-examples-label" className="create-studio__examples-label">{t('generation.examplesLabel')}</span>
-          {createExamples.map(example => <button key={example.label} type="button" className="create-studio__example" disabled={busy}
-            title={t(example.prompt)} onClick={() => runExample(t(example.prompt))}>{t(example.label)}</button>)}
+          {createExamples.map(example => <button key={example.label} type="button" className="create-studio__example" disabled={loading}
+            title={t(example.prompt)} onClick={() => fillExample(t(example.prompt))}>{t(example.label)}</button>)}
         </div>
         <div className="create-studio__settings">
           <label className="create-studio__setting"><span>{t('generation.model')}</span>
@@ -271,8 +272,9 @@ export default function CreateVideoPage({ projects, plan = null, recent = [], st
           {job && job.status === 'completed' && (job.videoUrl
             ? <video src={job.videoUrl} controls playsInline autoPlay muted loop preload="metadata" aria-label={t('generation.videoLabel')} />
             : <p className="create-studio__placeholder" role="status">{t('generation.videoUnavailable')}</p>)}
-          {job && !jobActive && job.status !== 'completed' && <p className="create-studio__placeholder" role="alert">
-            {job.status === 'cancelled' ? t('generation.status.cancelled') : t('generation.previewFailed')}</p>}
+          {job && !jobActive && job.status !== 'completed' && <div className="create-studio__placeholder" role="alert">
+            <p>{job.status === 'cancelled' ? t('generation.status.cancelled') : t('generation.previewFailed')}</p>
+            {job.status === 'failed' && <button type="button" className="ghost-button" onClick={() => { setJob(null); void generate(prompt); }} disabled={loading}>{t('generation.tryAgain')}</button>}</div>}
         </div>
         {job?.status === 'completed' && (firstVideo || plan?.free) && <div className="create-studio__next">
           <b>{t('generation.afterFirstTitle')}</b>

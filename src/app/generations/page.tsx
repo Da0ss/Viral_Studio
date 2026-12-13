@@ -1,9 +1,12 @@
 import Link from 'next/link';
 import type { Route } from 'next';
+import { pageTitle } from '@/lib/i18n/page-title';
 import { redirect } from 'next/navigation';
 import { generationPageQuery, generationPageSize, generationStatusFilters, getGenerations, parseGenerationFilters, type GenerationListItem } from '@/lib/generations';
 import { getServerTranslator } from '@/lib/i18n/server';
 import { translateMessage, type MessageKey } from '@/lib/i18n/messages';
+
+export const generateMetadata = pageTitle('meta.generations');
 
 function statusKey(item: GenerationListItem): MessageKey {
   if (item.dispatch_state === 'uncertain') return 'generation.status.uncertain';

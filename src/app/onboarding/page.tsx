@@ -1,7 +1,10 @@
+import { pageTitle } from '@/lib/i18n/page-title';
 import { redirect } from 'next/navigation';
 import { OnboardingQuestion } from '@/components/onboarding-question';
 import { createClient, getCurrentUser } from '@/lib/supabase/server';
 import { getServerTranslator } from '@/lib/i18n/server';
+
+export const generateMetadata = pageTitle('meta.onboarding');
 
 // One question, then /create. A user who can already generate in a project goes straight to /create.
 export default async function OnboardingPage() {

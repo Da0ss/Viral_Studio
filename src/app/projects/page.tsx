@@ -1,8 +1,11 @@
+import { pageTitle } from '@/lib/i18n/page-title';
 import { ProjectsClient } from '@/components/projects-client';
 import { getOrganizations, getProjects, pageSize, parseProjectFilters, projectPageQuery } from '@/lib/projects';
 import { projectStatuses, projectTypes } from '@/types/projects';
 import { getCurrentProfile } from '@/lib/profile';
 import { translate, translateMessage } from '@/lib/i18n/messages';
+
+export const generateMetadata = pageTitle('nav.projects');
 
 export default async function ProjectsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const filters = parseProjectFilters(await searchParams); const [result, organizations, profile] = await Promise.all([getProjects(filters), getOrganizations(), getCurrentProfile()]); const pages = Math.max(1, Math.ceil(result.total / pageSize)); const locale = profile?.language ?? 'ru'; const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>) => translate(locale, key, vars);

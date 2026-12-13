@@ -42,3 +42,10 @@ it('sends generation_complete only when the job finishes on this page', () => {
   expect(gtag).not.toHaveBeenCalled();
   delete (window as Window & { gtag?: unknown }).gtag;
 });
+
+it('explains a failed video and offers to try again with the same idea', () => {
+  vi.stubGlobal('fetch', vi.fn());
+  render(<LocaleProvider locale="ru"><GenerationStatus jobId="job-1" status="failed" dispatchState="finalized" canCancel /></LocaleProvider>);
+  expect(screen.getByRole('alert').textContent).toContain('Лимит не потрачен');
+  expect(screen.getByRole('link', { name: 'Попробовать снова' }).getAttribute('href')).toBe('/create?from=job-1');
+});

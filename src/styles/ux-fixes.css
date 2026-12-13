@@ -1,0 +1,34 @@
+/* Accessibility fixes from the PopLab audit. Loaded last, so these rules win over earlier files. */
+
+/* A focus ring that is visible on both light and dark surfaces (the old pale red ring was below 3:1 contrast). */
+:root { --focus: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); --field-border: #858589; }
+
+/* Field borders: the hairline grey (#dededb) was too faint to see where a field is. */
+.auth-form input { border-bottom-color: var(--field-border); }
+.create-video-form .create-field, .create-video-form .create-field:focus,
+.project-filters :is(input, select), .project-dialog :is(input, select, textarea),
+.team-invite-form :is(input, select), .team-invite-link input,
+.kaspi-receipt textarea, .billing-reply textarea, .billing-actions textarea { border-color: var(--field-border); }
+.create-video-form .create-field:focus, .project-filters :is(input, select):focus, .project-dialog :is(input, select, textarea):focus,
+.team-invite-form :is(input, select):focus { border-color: var(--ink); }
+
+/* Touch targets: at least 44 by 44 pixels for header icons, the avatar and the idea examples. */
+.topbar .icon-button, .topbar .avatar { min-width: 44px; min-height: 44px; box-sizing: border-box; }
+.create-studio__example { min-height: 44px; }
+.notifications-link { position: relative; }
+
+/* Skip link: hidden until it gets keyboard focus. */
+.skip-link { position: absolute; left: 12px; top: -60px; z-index: 1000; padding: 10px 16px; background: var(--ink); color: var(--paper); font-weight: 700; text-decoration: none; }
+.skip-link:focus { top: 12px; outline: 0; box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--red); }
+#content:focus { outline: 0; }
+
+/* Login notice for a guest who opened an app page. */
+.auth-message--notice { display: grid; gap: 12px; justify-items: start; padding: 14px 16px; border: 1px solid var(--ink); background: var(--paper); }
+.auth-message--notice p { margin: 0; }
+
+/* Media library video preview. */
+.media-preview { display: block; width: 100%; aspect-ratio: 9 / 16; max-height: 320px; object-fit: cover; background: var(--ink); margin-bottom: 12px; }
+
+/* A failed video: the reason and a way to try again. */
+.generation-status__failed { display: grid; gap: 12px; justify-items: start; }
+.generation-status__failed p { margin: 0; }

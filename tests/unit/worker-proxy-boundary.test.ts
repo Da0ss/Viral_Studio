@@ -65,3 +65,15 @@ it('keeps the cookies but does not redirect when Auth cannot be reached', async 
   expect(response.status).toBe(200);
   expect(signOut).not.toHaveBeenCalled();
 });
+
+it('lets a guest reach the 404 page for an unknown address instead of the sign-in form', async () => {
+  const response = await updateSession(new NextRequest('http://localhost/nesuschestvuet'));
+  expect(response.headers.get('x-middleware-next')).toBe('1');
+  expect(response.headers.has('location')).toBe(false);
+});
+
+it.each(['/create', '/projects/abc', '/generations', '/media', '/team/accept', '/cabinet', '/admin/metrics', '/billing/requests', '/onboarding', '/profile', '/notifications', '/change-password'])('still sends a guest from %s to sign in', async path => {
+  const response = await updateSession(new NextRequest(`http://localhost${path}`));
+  expect(response.status).toBe(307);
+  expect(new URL(response.headers.get('location')!).pathname).toBe('/login');
+});

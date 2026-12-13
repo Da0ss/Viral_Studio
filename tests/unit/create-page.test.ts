@@ -211,18 +211,22 @@ it('says so in the preview when the job fails', async () => {
   ));
   render(createElement(CreateVideoPage, { projects }));
   submit();
-  expect((await screen.findByRole('alert')).textContent).toBe(dictionaries.en['generation.previewFailed']);
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain(dictionaries.en['generation.previewFailed']);
+  expect(screen.getByRole('button', { name: dictionaries.en['generation.tryAgain'] })).toBeTruthy();
   expect(mocks.preview).not.toHaveBeenCalled();
 });
 
-it('starts an example idea with one click', async () => {
+it('fills the idea field from an example without starting a paid video', async () => {
   const fetchMock = routedFetch(() => new Response(JSON.stringify({ jobId: 'job-e' }), { status: 202 }));
   vi.stubGlobal('fetch', fetchMock);
   render(createElement(CreateVideoPage, { projects }));
   fireEvent.click(screen.getByRole('button', { name: dictionaries.en['generation.example.coffee'] }));
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe(dictionaries.en['generation.example.coffeePrompt']);
+  expect(enqueueBodies(fetchMock)).toHaveLength(0);
+  fireEvent.submit(screen.getByRole('textbox').closest('form')!);
   await waitFor(() => expect(enqueueBodies(fetchMock)).toHaveLength(1));
   expect(enqueueBodies(fetchMock)[0].prompt).toBe(dictionaries.en['generation.example.coffeePrompt']);
-  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe(dictionaries.en['generation.example.coffeePrompt']);
 });
 
 it('adds the chosen style as a hint after the idea', async () => {
