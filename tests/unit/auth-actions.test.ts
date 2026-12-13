@@ -1,9 +1,9 @@
 import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPasswordChangeMarker, createRecoveryMarker } from '@/lib/auth/recovery';
-import { changePassword, login, logout, register, requestPasswordReset, sendPasswordChangeCode, updatePassword, verifyPasswordChangeCode, verifyPasswordResetCode } from '@/actions/auth';
+import { changePassword, login, logout, register, requestPasswordReset, resendConfirmation, sendPasswordChangeCode, updatePassword, verifyPasswordChangeCode, verifyPasswordResetCode } from '@/actions/auth';
 
-const mocks = vi.hoisted(() => ({ client: vi.fn(), signUp: vi.fn(), signIn: vi.fn(), reset: vi.fn(), getUser: vi.fn(), getClaims: vi.fn(), signOut: vi.fn(), update: vi.fn(), cookieGet: vi.fn(), cookieSet: vi.fn(), cookieDelete: vi.fn(), revalidate: vi.fn(), queueEvent: vi.fn(), sendOtp: vi.fn(), verifyOtp: vi.fn(), sessionVerifyOtp: vi.fn(), verifierSignOut: vi.fn(), verifierSignIn: vi.fn(), listFactors: vi.fn(), challenge: vi.fn(), mfaVerify: vi.fn() }));
+const mocks = vi.hoisted(() => ({ client: vi.fn(), signUp: vi.fn(), resend: vi.fn(), signIn: vi.fn(), reset: vi.fn(), getUser: vi.fn(), getClaims: vi.fn(), signOut: vi.fn(), update: vi.fn(), cookieGet: vi.fn(), cookieSet: vi.fn(), cookieDelete: vi.fn(), revalidate: vi.fn(), queueEvent: vi.fn(), sendOtp: vi.fn(), verifyOtp: vi.fn(), sessionVerifyOtp: vi.fn(), verifierSignOut: vi.fn(), verifierSignIn: vi.fn(), listFactors: vi.fn(), challenge: vi.fn(), mfaVerify: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.client }));
 vi.mock('@/lib/supabase/config', () => ({ getAppUrl: () => 'https://app.example.invalid', getSupabasePublicConfig: () => ({ url: 'https://x.supabase.invalid', anonKey: 'anon' }) }));
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ auth: { signInWithPassword: mocks.verifierSignIn, signInWithOtp: mocks.sendOtp, verifyOtp: mocks.verifyOtp, signOut: mocks.verifierSignOut } }) }));
@@ -24,11 +24,12 @@ afterEach(() => vi.unstubAllEnvs());
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.client.mockResolvedValue({ auth: { signUp: mocks.signUp, signInWithPassword: mocks.signIn, resetPasswordForEmail: mocks.reset, getUser: mocks.getUser, getClaims: mocks.getClaims, signOut: mocks.signOut, updateUser: mocks.update, verifyOtp: mocks.sessionVerifyOtp, mfa: { listFactors: mocks.listFactors, challenge: mocks.challenge, verify: mocks.mfaVerify } } });
+  mocks.client.mockResolvedValue({ auth: { signUp: mocks.signUp, resend: mocks.resend, signInWithPassword: mocks.signIn, resetPasswordForEmail: mocks.reset, getUser: mocks.getUser, getClaims: mocks.getClaims, signOut: mocks.signOut, updateUser: mocks.update, verifyOtp: mocks.sessionVerifyOtp, mfa: { listFactors: mocks.listFactors, challenge: mocks.challenge, verify: mocks.mfaVerify } } });
   mocks.listFactors.mockResolvedValue({ data: { all: [] }, error: null });
   mocks.challenge.mockResolvedValue({ data: { id: 'chal-1' }, error: null });
   mocks.mfaVerify.mockResolvedValue({ data: {}, error: null });
   mocks.signUp.mockResolvedValue({ data: { session: null }, error: null });
+  mocks.resend.mockResolvedValue({ data: {}, error: null });
   mocks.signIn.mockResolvedValue({ error: null });
   mocks.verifierSignIn.mockResolvedValue({ error: null });
   mocks.sendOtp.mockResolvedValue({ error: null });
@@ -85,7 +86,7 @@ describe('Auth transport failures', () => {
   });
   it('does not queue a login event when the credentials are wrong', async () => {
     mocks.signIn.mockResolvedValue({ error: { message: 'invalid' } });
-    expect(await login({}, form('/projects'))).toEqual({ error: 'msg.auth.invalidCredentials' });
+    expect(await login({}, form('/projects'))).toEqual({ error: 'msg.auth.invalidCredentials', code: 'invalid_credentials' });
     expect(mocks.queueEvent).not.toHaveBeenCalled();
   });
 });
@@ -165,6 +166,56 @@ describe('registration destination', () => {
     mocks.signUp.mockResolvedValue({ data: { session: { access_token: 'test' } }, error: null });
     await expect(register({}, form('/team/accept?token=abc'))).rejects.toThrow('NEXT_REDIRECT:/team/accept?token=abc');
     expect(mocks.queueEvent).toHaveBeenCalledWith('sign_up');
+  });
+});
+
+describe('clear sign-up answers', () => {
+  it('asks to confirm the email and echoes the address for a resend', async () => {
+    mocks.signUp.mockResolvedValue({ data: { user: { id: 'u', identities: [{ id: 'i' }] }, session: null }, error: null });
+    expect(await register({}, form('/projects'))).toEqual({ success: 'msg.auth.confirmEmail', code: 'confirm_email', email: 'invitee@example.invalid' });
+  });
+  it('says the account exists when GoTrue returns a placeholder user with no identities', async () => {
+    mocks.signUp.mockResolvedValue({ data: { user: { id: 'fake', identities: [] }, session: null }, error: null });
+    expect(await register({}, form('/projects'))).toEqual({ error: 'msg.auth.accountExists', code: 'account_exists' });
+    expect(mocks.queueEvent).not.toHaveBeenCalled();
+  });
+  it('says the account exists on user_already_exists', async () => {
+    mocks.signUp.mockResolvedValue({ data: { user: null, session: null }, error: { code: 'user_already_exists', status: 422, message: 'User already registered' } });
+    expect(await register({}, form('/projects'))).toEqual({ error: 'msg.auth.accountExists', code: 'account_exists' });
+  });
+  it('explains the email rate limit', async () => {
+    mocks.signUp.mockResolvedValue({ data: { user: null, session: null }, error: { code: 'over_email_send_rate_limit', status: 429, message: 'rate limit' } });
+    expect(await register({}, form('/projects'))).toEqual({ error: 'msg.auth.emailRateLimited' });
+  });
+});
+
+describe('resend the confirmation email', () => {
+  function resendForm(email: string, next = '/projects') {
+    const data = new FormData();
+    data.set('email', email);
+    data.set('next', next);
+    return data;
+  }
+  it('resends the signup email with the safe callback destination', async () => {
+    expect(await resendConfirmation({}, resendForm(' Invitee@Example.invalid ', 'https://evil.example'))).toEqual({ success: 'msg.auth.confirmResent' });
+    const payload = mocks.resend.mock.calls[0][0];
+    expect(payload).toMatchObject({ type: 'signup', email: 'invitee@example.invalid' });
+    const callback = new URL(payload.options.emailRedirectTo);
+    expect(callback.pathname).toBe('/auth/callback');
+    expect(callback.searchParams.get('next')).toBe('/create');
+  });
+  it('refuses an invalid email without calling the provider', async () => {
+    expect(await resendConfirmation({}, resendForm('nope'))).toEqual({ error: 'msg.auth.invalidEmail' });
+    expect(mocks.resend).not.toHaveBeenCalled();
+  });
+  it('maps rate limiting, provider errors and transport failures', async () => {
+    mocks.resend.mockResolvedValue({ data: {}, error: { code: 'over_email_send_rate_limit', status: 429, message: 'slow down' } });
+    expect(await resendConfirmation({}, resendForm('owner@example.invalid'))).toEqual({ error: 'msg.auth.emailRateLimited' });
+    mocks.resend.mockResolvedValue({ data: {}, error: { status: 500, message: 'smtp' } });
+    expect(await resendConfirmation({}, resendForm('owner@example.invalid'))).toEqual({ error: 'msg.auth.resendFailed' });
+    mocks.resend.mockRejectedValue(new Error('private transport detail'));
+    const result = await resendConfirmation({}, resendForm('owner@example.invalid'));
+    expect(result).toEqual({ error: 'msg.auth.resendFailed' });
   });
 });
 

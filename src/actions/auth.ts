@@ -42,7 +42,7 @@ export async function login(_: AuthState, formData: FormData): Promise<AuthState
   if (!supabase) return { error: configurationMessage };
   try {
     const { error } = await supabase.auth.signInWithPassword(input);
-    if (error) return { error: 'msg.auth.invalidCredentials' };
+    if (error) return { error: 'msg.auth.invalidCredentials', code: 'invalid_credentials' };
   } catch { return { error: 'msg.auth.loginNetworkFailed' }; }
   await queueAnalyticsEvent('login');
   revalidatePath('/', 'layout');
@@ -62,12 +62,37 @@ export async function register(_: AuthState, formData: FormData): Promise<AuthSt
       ...input,
       options: { emailRedirectTo: callbackUrl.toString() },
     });
-    if (error) return { error: 'msg.auth.registerFailed' };
-    if (!data.session) return { success: 'msg.auth.confirmEmail' };
+    if (error) {
+      // With email confirmation off, GoTrue answers a repeated sign-up with user_already_exists.
+      if (error.code === 'user_already_exists') return { error: 'msg.auth.accountExists', code: 'account_exists' };
+      return { error: error.status === 429 ? 'msg.auth.emailRateLimited' : 'msg.auth.registerFailed' };
+    }
+    // With email confirmation on, GoTrue answers a repeated sign-up on a confirmed address with 200,
+    // a placeholder user with no identities, and sends no email. Say so instead of "check your email".
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) return { error: 'msg.auth.accountExists', code: 'account_exists' };
+    if (!data.session) return { success: 'msg.auth.confirmEmail', code: 'confirm_email', email: input.email };
   } catch { return { error: 'msg.auth.registerNetworkFailed' }; }
   await queueAnalyticsEvent('sign_up');
   revalidatePath('/', 'layout');
   redirect(next);
+}
+
+/**
+ * Sends the sign-up confirmation email again, from the "check your email" screen.
+ * GoTrue limits how often it sends; a 429 (over_email_send_rate_limit) gets its own message.
+ */
+export async function resendConfirmation(_: AuthState, formData: FormData): Promise<AuthState> {
+  const email = String(formData.get('email') || '').trim().toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(email)) return { error: 'msg.auth.invalidEmail' };
+  const supabase = await getAuthClient();
+  if (!supabase) return { error: configurationMessage };
+  try {
+    const callbackUrl = new URL('/auth/callback', getAppUrl());
+    callbackUrl.searchParams.set('next', nextPath(formData));
+    const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: callbackUrl.toString() } });
+    if (error) return { error: error.status === 429 ? 'msg.auth.emailRateLimited' : 'msg.auth.resendFailed' };
+  } catch { return { error: 'msg.auth.resendFailed' }; }
+  return { success: 'msg.auth.confirmResent' };
 }
 
 /**

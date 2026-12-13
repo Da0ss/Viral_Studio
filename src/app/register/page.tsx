@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { Route } from 'next';
-import { register } from '@/actions/auth';
+import { register, resendConfirmation } from '@/actions/auth';
 import { AuthForm } from '@/components/auth-form';
 import { getServerTranslator } from '@/lib/i18n/server';
 
@@ -13,5 +13,5 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
     if (part === '{privacy}') return <Link key={index} href="/privacy">{t('auth.register.consentPrivacy')}</Link>;
     return part;
   });
-  return <main className="page auth-page"><section><small>POPLAB</small><h1>{t('auth.register.title')}</h1><p className="subtitle">{t('auth.register.subtitle')}</p><AuthForm action={register} submitLabel={t('auth.register.submit')} mode="register" next={params.next} /><p className="auth-consent">{consent}</p><p className="auth-links"><span>{t('auth.haveAccount')} <Link href={loginHref as Route}>{t('auth.login.submit')}</Link></span></p></section></main>;
+  return <main className="page auth-page"><section><small>POPLAB</small><h1>{t('auth.register.title')}</h1><p className="subtitle">{t('auth.register.subtitle')}</p><AuthForm action={register} resendAction={resendConfirmation} submitLabel={t('auth.register.submit')} mode="register" next={params.next} /><p className="auth-consent">{consent}</p><p className="auth-links"><span>{t('auth.haveAccount')} <Link href={loginHref as Route}>{t('auth.login.submit')}</Link></span></p></section></main>;
 }

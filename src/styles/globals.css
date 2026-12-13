@@ -201,6 +201,12 @@ dialog.kaspi-dialog { width: min(calc(100% - 24px), 420px); max-height: calc(100
 .password-toggle:hover, .password-toggle:focus-visible { color: var(--ink); }
 .auth-form .text-button { justify-self: center; min-height: 44px; font-size: 14px; }
 .auth-form .text-button:disabled { opacity: .45; cursor: not-allowed; }
+/* Ways forward next to a sign-up or sign-in message: sign in, reset password, send the email again. */
+.auth-form a.text-button { display: inline-flex; align-items: center; }
+.auth-form .auth-actions { margin-top: 0; }
+.auth-form .auth-actions .cta { width: auto; min-width: 0; margin-top: 0; }
+.auth-resend { gap: 10px; }
+.auth-resend .ghost-button { width: 100%; }
 .billing-inbox-link { position: relative; }
 .billing-inbox-badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 .billing-thread { display: grid; gap: 12px; max-width: 760px; margin-top: 16px; }
