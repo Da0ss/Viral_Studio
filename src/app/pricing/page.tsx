@@ -40,7 +40,7 @@ function CurrentPlan({ status, locale, t }: { status: BillingStatus; locale: str
     <div className="plan-meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={t('pricing.usagePercent', { percent })}>
       <span style={{ width: `${percent}%` }} />
     </div>
-    {/* The dollar budget is an internal cost limit: clients see generations (Free) or a percentage (paid). */}
+    {/* The dollar budget is an internal cost limit: clients see the video count, or a percentage if a plan has no count. */}
     <p>{status.generationLimit !== null
       ? t('pricing.usageGenerations', { used: status.generationsUsed, limit: status.generationLimit })
       : t('pricing.usagePercent', { percent })}</p>
@@ -79,8 +79,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
           {/* An empty line on the free card keeps every card's divider and list at the same height. */}
           {plan.priceKzt > 0 ? <p className="plan-kzt">{t('pricing.kzt', { amount: kzt(plan.priceKzt) })}</p> : <p className="plan-kzt" aria-hidden="true">&nbsp;</p>}
           <ul>
-            {plan.generationLimit !== null && <li>{t('pricing.freeLimit', { count: plan.generationLimit })}</li>}
-            {plan.videoLimit !== null && <li>{t('pricing.videoLimit', { count: plan.videoLimit })}</li>}
+            <li>{t(plan.id === 'free' ? 'pricing.freeLimit' : 'pricing.videoLimit', { count: plan.generationLimit })}</li>
             {plan.id !== 'free' && <li>{t('pricing.feature.models')}</li>}
           </ul>
           <div className="plan-action">
