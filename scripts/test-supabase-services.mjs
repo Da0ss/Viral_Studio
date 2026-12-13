@@ -241,12 +241,12 @@ async function run() {
     const generationRequestId = randomUUID();
     const generationPrompt = `Local generation acceptance ${suffix}`;
     const generation = expectSuccess(await owner.client.rpc('create_generation_job', {
-      target_project: projectId, request_key: generationRequestId, generation_prompt: generationPrompt,
+      target_project: projectId, request_key: generationRequestId, generation_prompt: generationPrompt, model_key: 'kling',
     }), 'Create a budgeted local generation job');
     assert(generation.length === 1 && generation[0].job_status === 'queued' && generation[0].was_reused === false,
       'Generation was not durably queued before provider dispatch');
     const replay = expectSuccess(await owner.client.rpc('create_generation_job', {
-      target_project: projectId, request_key: generationRequestId, generation_prompt: ` ${generationPrompt} `,
+      target_project: projectId, request_key: generationRequestId, generation_prompt: ` ${generationPrompt} `, model_key: 'kling',
     }), 'Retry an idempotent local generation job');
     assert(replay.length === 1 && replay[0].job_id === generation[0].job_id && replay[0].was_reused === true,
       'Generation idempotent retry did not reuse the queued job');
