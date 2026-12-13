@@ -87,13 +87,13 @@ export function AuthForm({ action, submitLabel, mode, next, requireTotp = false,
   );
 }
 
-interface CodeDialogProps { title: string; text: string; email: string; next?: string; verifyAction: AuthAction; resendAction: AuthAction; onClose: () => void }
+interface CodeDialogProps { title: string; text: string; email: string; next?: string; verifyAction: AuthAction; resendAction: AuthAction; onClose: () => void; /** The send's own answer, shown as status until a resend replaces it. */ message?: string }
 
 /**
  * Step 2 of sign-up and of password reset: a modal over the page asks for the emailed code.
  * A verified code redirects (sign-up: into the app; reset: to the new-password page). The resend button waits 60 seconds.
  */
-export function CodeDialog({ title, text, email, next, verifyAction, resendAction, onClose }: CodeDialogProps) {
+export function CodeDialog({ title, text, email, next, verifyAction, resendAction, onClose, message }: CodeDialogProps) {
   const { t, tm } = useI18n();
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -120,7 +120,7 @@ export function CodeDialog({ title, text, email, next, verifyAction, resendActio
           {state.error && <p className="auth-message error" role="alert">{tm(state.error)}</p>}
           <button className="cta" type="submit" disabled={isPending}><span>{isPending ? t('auth.wait') : t('auth.verifyCode')}</span><i className="icon ph ph-arrow-right" aria-hidden="true" /></button>
         </form>
-        <ResendConfirmationForm action={resendAction} email={email} next={next} />
+        <ResendConfirmationForm action={resendAction} email={email} next={next} message={message} />
         <button className="text-button signup-code-dialog__close" type="button" onClick={onClose}>{t('auth.confirm.close')}</button>
       </div>
     </dialog>
@@ -193,7 +193,7 @@ function EmailCodeDialogForm({ sendCode, verifyCode }: Omit<EmailCodeFormProps, 
       {sentTo && !dialogOpen && <button className="text-button" type="button" onClick={() => setClosedFor(null)}>{t('auth.confirm.reopen')}</button>}
       <button className="cta" type="submit" disabled={isSending}><span>{isSending ? t('auth.wait') : t('auth.sendCode')}</span><i className="icon ph ph-arrow-right" aria-hidden="true" /></button>
     </form>
-    {dialogOpen && sentTo && <CodeDialog key={sentTo} title={t('auth.resetCode.title')} text={t('auth.resetCode.text', { email: sentTo })} email={sentTo} verifyAction={verifyCode} resendAction={sendCode} onClose={() => setClosedFor(state)} />}
+    {dialogOpen && sentTo && <CodeDialog key={sentTo} title={t('auth.resetCode.title')} text={t('auth.resetCode.text', { email: sentTo })} message={state.success} email={sentTo} verifyAction={verifyCode} resendAction={sendCode} onClose={() => setClosedFor(state)} />}
     </>
   );
 }

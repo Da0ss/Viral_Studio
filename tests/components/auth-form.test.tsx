@@ -61,7 +61,8 @@ it('forgot-password opens the code dialog over the page and sends the email with
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'user@example.invalid' } });
   fireEvent.submit(screen.getByRole('button', { name: 'Отправить код' }).closest('form')!);
   const dialog = await screen.findByRole('dialog', { name: 'Введите код' });
-  expect(dialog.textContent).toContain('Если аккаунт с адресом user@example.invalid есть');
+  expect(dialog.textContent).toContain('Введите код из письма на user@example.invalid');
+  expect(screen.getByRole('status').textContent).toBe('Если аккаунт существует, мы отправили код на почту.');
   expect((screen.getByRole('button', { name: /Отправить ещё раз через \d+ с/ }) as HTMLButtonElement).disabled).toBe(true);
   expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('user@example.invalid');
   fireEvent.change(screen.getByLabelText('Код из письма'), { target: { value: '123456' } });
