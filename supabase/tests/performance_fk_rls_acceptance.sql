@@ -37,15 +37,16 @@ do $$ declare t record; p record; begin
     ('organization_members'::text,'is_organization_owner'::text),
     ('project_members','is_project_owner')
   ) v(table_name,helper) loop
+    -- The restrictive authenticator-code guard (client_mfa_database_guard) is checked in its own suite.
     if exists (select 1 from pg_catalog.pg_policies where schemaname='public'
-      and tablename=t.table_name and cmd='ALL')
+      and tablename=t.table_name and cmd='ALL' and policyname <> 'mfa: authenticator code required')
     then raise exception 'Unexpected FOR ALL policy on %',t.table_name; end if;
     if (select array_agg(cmd order by cmd) from pg_catalog.pg_policies
-        where schemaname='public' and tablename=t.table_name)
+        where schemaname='public' and tablename=t.table_name and policyname <> 'mfa: authenticator code required')
       is distinct from array['DELETE','INSERT','SELECT','UPDATE']::text[]
     then raise exception 'Policy commands on % are not exactly one each of DELETE/INSERT/SELECT/UPDATE',t.table_name; end if;
     if exists (select 1 from pg_catalog.pg_policies where schemaname='public'
-      and tablename=t.table_name
+      and tablename=t.table_name and policyname <> 'mfa: authenticator code required'
       and (permissive is distinct from 'PERMISSIVE' or roles is distinct from array['authenticated']::name[]))
     then raise exception 'Policies on % must be permissive and authenticated-only',t.table_name; end if;
 
