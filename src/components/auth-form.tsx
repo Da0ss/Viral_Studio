@@ -81,14 +81,19 @@ export function AuthForm({ action, submitLabel, mode, next, requireTotp = false,
       <button className="cta" type="submit" disabled={isPending}><span>{isPending ? t('auth.wait') : submitLabel}</span><i className="icon ph ph-arrow-right" /></button>
     </form>
     {/* Outside the sign-up form: forms cannot nest. It uses the email that the sign-up returned, not the field's current text. */}
-    {dialogOpen && verifyAction && resendAction && <SignupCodeDialog key={state.email} email={state.email ?? ''} next={next} verifyAction={verifyAction} resendAction={resendAction} onClose={() => setClosedFor(state)} />}
+    {dialogOpen && verifyAction && resendAction && <CodeDialog key={state.email} title={t('auth.confirm.title')} text={t('auth.confirm.text', { email: state.email ?? '' })} email={state.email ?? ''} next={next} verifyAction={verifyAction} resendAction={resendAction} onClose={() => setClosedFor(state)} />}
     {!verifyAction && resendAction && state.code === 'confirm_email' && state.success && <ResendConfirmationForm key={state.email} action={resendAction} email={state.email ?? ''} next={next} message={state.success} />}
     </>
   );
 }
 
-/** Sign-up, step 2: a modal over the page asks for the code from the confirmation email. A verified code signs the user in and redirects. */
-export function SignupCodeDialog({ email, next, verifyAction, resendAction, onClose }: { email: string; next?: string; verifyAction: AuthAction; resendAction: AuthAction; onClose: () => void }) {
+interface CodeDialogProps { title: string; text: string; email: string; next?: string; verifyAction: AuthAction; resendAction: AuthAction; onClose: () => void }
+
+/**
+ * Step 2 of sign-up and of password reset: a modal over the page asks for the emailed code.
+ * A verified code redirects (sign-up: into the app; reset: to the new-password page). The resend button waits 60 seconds.
+ */
+export function CodeDialog({ title, text, email, next, verifyAction, resendAction, onClose }: CodeDialogProps) {
   const { t, tm } = useI18n();
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -106,8 +111,8 @@ export function SignupCodeDialog({ email, next, verifyAction, resendAction, onCl
     <dialog ref={dialog} className="project-modal signup-code-dialog" aria-labelledby={titleId}
       onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="signup-code-dialog__body">
-        <h2 id={titleId}>{t('auth.confirm.title')}</h2>
-        <p>{t('auth.confirm.text', { email })}</p>
+        <h2 id={titleId}>{title}</h2>
+        <p>{text}</p>
         <form className="auth-form" action={formAction}>
           <input type="hidden" name="email" value={email} />
           {next && <input type="hidden" name="next" value={next} />}
@@ -162,6 +167,39 @@ interface EmailCodeFormProps {
 
 /** Step 1 of a password change or reset: email a code, then verify it. A verified code redirects to the password page. */
 export function EmailCodeForm({ sendCode, verifyCode, withEmail = false }: EmailCodeFormProps) {
+  if (withEmail) return <EmailCodeDialogForm sendCode={sendCode} verifyCode={verifyCode} />;
+  return <InlineEmailCodeForm sendCode={sendCode} verifyCode={verifyCode} />;
+}
+
+type SentState = AuthState & { sentTo?: string };
+
+/** Forgot password: the user types the email, and the code is asked for in a dialog over the page. */
+function EmailCodeDialogForm({ sendCode, verifyCode }: Omit<EmailCodeFormProps, 'withEmail'>) {
+  const { t, tm } = useI18n();
+  const [state, sendAction, isSending] = useActionState(async (previous: SentState, formData: FormData): Promise<SentState> => {
+    const result = await sendCode(previous, formData);
+    return { ...result, sentTo: result.success ? String(formData.get('email') || '').trim() : undefined };
+  }, {} as SentState);
+  // Controlled: React resets uncontrolled fields after each form action, which would erase the email.
+  const [email, setEmail] = useState('');
+  const [closedFor, setClosedFor] = useState<SentState | null>(null);
+  const sentTo = state.sentTo;
+  const dialogOpen = Boolean(sentTo) && closedFor !== state;
+  return (
+    <>
+    <form className="auth-form" action={sendAction}>
+      <label>{t('auth.email')}<input name="email" type="email" autoComplete="email" required disabled={isSending} value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+      {state.error && <p className="auth-message error" role="alert">{tm(state.error)}</p>}
+      {sentTo && !dialogOpen && <button className="text-button" type="button" onClick={() => setClosedFor(null)}>{t('auth.confirm.reopen')}</button>}
+      <button className="cta" type="submit" disabled={isSending}><span>{isSending ? t('auth.wait') : t('auth.sendCode')}</span><i className="icon ph ph-arrow-right" aria-hidden="true" /></button>
+    </form>
+    {dialogOpen && sentTo && <CodeDialog key={sentTo} title={t('auth.resetCode.title')} text={t('auth.resetCode.text', { email: sentTo })} email={sentTo} verifyAction={verifyCode} resendAction={sendCode} onClose={() => setClosedFor(state)} />}
+    </>
+  );
+}
+
+/** Profile password change: the server uses the signed-in user's email, and the code field opens in place. */
+function InlineEmailCodeForm({ sendCode, verifyCode }: Omit<EmailCodeFormProps, 'withEmail'>) {
   const { t, tm } = useI18n();
   // `sent` stays true after the first successful send, so a failed resend keeps the code input.
   const [codeState, sendAction, isSending] = useActionState(async (previous: CodeState, formData: FormData): Promise<CodeState> => {
@@ -170,11 +208,8 @@ export function EmailCodeForm({ sendCode, verifyCode, withEmail = false }: Email
   }, {} as CodeState);
   const [state, verifyAction, isVerifying] = useActionState(verifyCode, initialAuthState);
   const busy = isSending || isVerifying;
-  // Controlled: React resets uncontrolled fields after each form action, which would erase the email between steps.
-  const [email, setEmail] = useState('');
   return (
     <form className="auth-form" action={codeState.sent ? verifyAction : sendAction}>
-      {withEmail && <label>{t('auth.email')}<input name="email" type="email" autoComplete="email" required disabled={busy} value={email} onChange={(event) => setEmail(event.target.value)} /></label>}
       {codeState.sent && <label>{t('auth.code')}<input name="code" type="text" inputMode="numeric" autoComplete="one-time-code" required disabled={busy} /></label>}
       {codeState.error && <p className="auth-message error" role="alert">{tm(codeState.error)}</p>}
       {codeState.success && <p className="auth-message success" role="status">{tm(codeState.success)}</p>}

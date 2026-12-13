@@ -656,7 +656,7 @@ h1.skeleton-head .skeleton--title { display: block; width: min(560px, 86%); heig
 .cabinet-revision .ghost-button { justify-self: start; min-height: 44px; }
 .agency-video-extra { display: grid; gap: 8px; flex-basis: 100%; }
 @media (max-width: 640px) { .cabinet-note { max-width: 100%; } }
-/* Sign-up code dialog: over the page, so the user enters the emailed code without leaving /register. */
+/* Code dialog (sign-up, password reset): over the page, so the user enters the emailed code without leaving the page. */
 dialog.signup-code-dialog { width: min(calc(100% - 24px), 440px); max-height: calc(100dvh - 24px); overflow-y: auto; }
 .signup-code-dialog__body { display: grid; gap: 12px; padding: 28px 24px 20px; }
 .signup-code-dialog__body h2 { margin: 0; font: 700 32px/1 var(--font-display); letter-spacing: -.02em; }
