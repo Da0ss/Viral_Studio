@@ -24,7 +24,7 @@ const statusKey = (status: DealStatus): MessageKey => `cabinet.status.${status}`
 
 function Notice({ t, notice }: { t: Translate; notice: CabinetNotice | null }) {
   if (!notice) return null;
-  const ok = notice === 'revision' || notice === 'requested' || notice === 'withdrawn';
+  const ok = notice === 'revision' || notice === 'requested' || notice === 'ordered' || notice === 'withdrawn';
   return <div className={`billing-notice ${ok ? 'ok' : 'error'}`} role={ok ? 'status' : 'alert'}><p>{t(`cabinet.notice.${notice}`)}</p></div>;
 }
 

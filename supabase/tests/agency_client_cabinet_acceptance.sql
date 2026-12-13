@@ -27,9 +27,11 @@ end $$;
 
 -- Ids pass between roles in transaction settings (cabinet.*).
 -- The team's deal for the seed organization (owner 1111, member 2222; 3333 is outside), with a payment and two videos.
+-- Both agreed videos are already ordered, so a new order from the cabinet is a request, not a video in this deal
+-- (orders that join a deal in work are covered in agency_order_joins_active_deal_acceptance.sql).
 set local role service_role;
 do $$ declare deal uuid; v1 uuid; v2 uuid; begin
-  deal := public.admin_agency_save_deal(null,'Салон','@salon','Старт',150000,3,'active',null,null,
+  deal := public.admin_agency_save_deal(null,'Салон','@salon','Старт',150000,2,'active',null,null,
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Внутренняя заметка','operator@example.invalid');
   perform public.admin_agency_add_payment(deal,50000,null,'Предоплата','operator@example.invalid');
   v1 := public.admin_agency_add_deliverable(deal,'Ролик 1',null,'operator@example.invalid');

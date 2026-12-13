@@ -74,11 +74,15 @@ describe('client cabinet parsing', () => {
   });
 
   it('reads the site status', () => {
-    expect(parseClientStatus({ has_cabinet: true, request: null })).toEqual({ hasCabinet: true, request: null });
+    expect(parseClientStatus({ has_cabinet: true, request: null })).toEqual({ hasCabinet: true, request: null, orderDeal: null });
     expect(parseClientStatus({ has_cabinet: 'yes', request: { id: dealId, package_name: 'Старт', created_at: '2026-12-12T10:00:00Z' } }))
-      .toEqual({ hasCabinet: false, request: { id: dealId, packageName: 'Старт', createdAt: '2026-12-12T10:00:00Z' } });
+      .toEqual({ hasCabinet: false, request: { id: dealId, packageName: 'Старт', createdAt: '2026-12-12T10:00:00Z' }, orderDeal: null });
     expect(parseClientStatus({ request: { id: 'bad' } }).request).toBeNull();
-    expect(parseClientStatus(null)).toEqual({ hasCabinet: false, request: null });
+    expect(parseClientStatus(null)).toEqual({ hasCabinet: false, request: null, orderDeal: null });
+    expect(parseClientStatus({ has_cabinet: true, order_deal: { id: dealId, package_name: 'Старт', videos_left: 4 } }).orderDeal)
+      .toEqual({ id: dealId, packageName: 'Старт', videosLeft: 4 });
+    expect(parseClientStatus({ order_deal: { id: dealId, videos_left: 0 } }).orderDeal).toBeNull();
+    expect(parseClientStatus({ order_deal: { id: 'bad', videos_left: 2 } }).orderDeal).toBeNull();
   });
 
   it('allows revisions only on a video there is something to review, in a confirmed deal', () => {
@@ -93,7 +97,13 @@ describe('client cabinet parsing', () => {
   });
 
   it('checks forms and notices', () => {
-    expect(parseRequestForm(form({ packageName: 'Старт', contact: ' @salon ', comment: ' ' }))).toEqual({ package_name: 'Старт', contact: '@salon', comment: null });
+    expect(parseRequestForm(form({ packageName: 'Старт', contact: ' @salon ', comment: ' ' })))
+      .toEqual({ package_name: 'Старт', contact: '@salon', comment: null, idempotency_key: null });
+    // An order into a contract in work asks only for the comment.
+    expect(parseRequestForm(form({ packageName: 'Старт', comment: ' Ролик к Новому году ', requestKey: videoId })))
+      .toEqual({ package_name: 'Старт', contact: null, comment: 'Ролик к Новому году', idempotency_key: videoId });
+    expect(parseRequestForm(form({ packageName: 'Старт', comment: ' ' }))).toBeNull();
+    expect(parseRequestForm(form({ packageName: 'Старт', contact: '@salon', requestKey: 'bad' }))).toBeNull();
     expect(parseRequestForm(form({ packageName: 'Премиум', contact: '@salon' }))).toBeNull();
     expect(parseRequestForm(form({ packageName: 'Старт', contact: 'ab' }))).toBeNull();
     expect(parseRequestForm(form({ packageName: 'Старт', contact: '@salon', comment: 'x'.repeat(1001) }))).toBeNull();
@@ -123,10 +133,21 @@ describe('client actions', () => {
   });
 
   it('saves a request and returns to the request form in the cabinet', async () => {
-    mocks.rpc.mockResolvedValue({ data: dealId, error: null });
+    mocks.rpc.mockResolvedValue({ data: { id: dealId, kind: 'request' }, error: null });
     expect(await redirectedTo(requestAgencyPackage(form({ packageName: 'Старт', contact: '@salon', comment: 'К Новому году' }))))
       .toBe('/cabinet?msg=requested#start-request');
-    expect(mocks.rpc).toHaveBeenCalledWith('agency_request_package', { package_name: 'Старт', contact: '@salon', comment: 'К Новому году' });
+    expect(mocks.rpc).toHaveBeenCalledWith('agency_request_package',
+      { package_name: 'Старт', contact: '@salon', comment: 'К Новому году', idempotency_key: null });
+  });
+
+  it('opens the contract when the order joined it as a video', async () => {
+    mocks.rpc.mockResolvedValue({ data: { id: dealId, kind: 'video' }, error: null });
+    expect(await redirectedTo(requestAgencyPackage(form({ packageName: 'Старт', comment: 'Ролик к Новому году', requestKey: videoId }))))
+      .toBe(`/cabinet/${dealId}?msg=ordered`);
+    expect(mocks.rpc).toHaveBeenCalledWith('agency_request_package',
+      { package_name: 'Старт', contact: null, comment: 'Ролик к Новому году', idempotency_key: videoId });
+    mocks.rpc.mockResolvedValue({ data: 'not an order', error: null });
+    expect(await redirectedTo(requestAgencyPackage(form({ packageName: 'Старт', comment: 'x' })))).toBe('/cabinet?msg=failed#start-request');
   });
 
   it('explains a refused request', async () => {
@@ -158,11 +179,11 @@ describe('client actions', () => {
 describe('client status and pages', () => {
   it('reads no cabinet when the status call fails', async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202' } });
-    expect(await getClientStatus()).toEqual({ hasCabinet: false, request: null });
+    expect(await getClientStatus()).toEqual({ hasCabinet: false, request: null, orderDeal: null });
     mocks.rpc.mockRejectedValue(new Error('timeout'));
-    expect(await getClientStatus()).toEqual({ hasCabinet: false, request: null });
+    expect(await getClientStatus()).toEqual({ hasCabinet: false, request: null, orderDeal: null });
     mocks.rpc.mockResolvedValue({ data: { has_cabinet: true, request: null }, error: null });
-    expect(await getClientStatus()).toEqual({ hasCabinet: true, request: null });
+    expect(await getClientStatus()).toEqual({ hasCabinet: true, request: null, orderDeal: null });
   });
 
   it('sends a guest to sign in from the cabinet', async () => {

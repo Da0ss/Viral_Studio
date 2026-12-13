@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import type { Route } from 'next';
 import { createClient, getCurrentUser } from '@/lib/supabase/server';
-import { cabinetNoticeFor, parseRequestForm, parseRevisionForm, type CabinetNotice } from '@/lib/agency-client';
+import { cabinetNoticeFor, parseOrderResult, parseRequestForm, parseRevisionForm, type CabinetNotice } from '@/lib/agency-client';
 import { isUuid } from '@/lib/uuid';
 
 // The client actions run with the signed-in user's own session. The database functions check that the
@@ -26,28 +26,31 @@ function refresh(dealId?: string) {
   }
 }
 
-/** A request for the «Старт» package from the site. It becomes a deal in negotiation that the team confirms in the admin panel. */
+/**
+ * «Заказать видео» in the cabinet. When the client's contract in work has videos left, the order joins it as a new
+ * video and the client lands on that contract. Otherwise it becomes a deal in negotiation that the team confirms
+ * in the admin panel.
+ */
 export async function requestAgencyPackage(form: FormData): Promise<void> {
   if (!await getCurrentUser()) redirect('/login?next=%2Fcabinet%23start-request' as Route);
   const args = parseRequestForm(form);
   if (!args) redirect(requestFormPath('invalid'));
-  let savedId: string | null = null;
-  let notice: CabinetNotice = 'requested';
+  let saved: ReturnType<typeof parseOrderResult> = null;
+  let notice: CabinetNotice = 'failed';
   try {
     const { data, error } = await (await createClient({ requestTimeoutMs: 8_000 })).rpc('agency_request_package', args);
     if (error) {
       console.error('[cabinet] request failed', { code: error.code });
       notice = cabinetNoticeFor(error);
-    } else if (typeof data === 'string' && isUuid(data)) {
-      savedId = data;
     } else {
-      notice = 'failed';
+      saved = parseOrderResult(data);
     }
   } catch {
     notice = 'failed';
   }
-  refresh(savedId ?? undefined);
-  redirect(requestFormPath(savedId ? 'requested' : notice));
+  refresh(saved?.id);
+  if (saved?.kind === 'video') redirect(dealPath(saved.id, 'ordered'));
+  redirect(requestFormPath(saved ? 'requested' : notice));
 }
 
 /** Withdraws a request that the team has not confirmed yet. */

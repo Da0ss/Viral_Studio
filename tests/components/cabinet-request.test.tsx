@@ -34,3 +34,13 @@ it('hides the form when the cabinet could not load', () => {
   render(<LocaleProvider locale="ru"><CabinetListView t={t} locale="ru" state="failed" deals={[]} notice={null} /></LocaleProvider>);
   expect(screen.queryByRole('button', { name: t('package.request.submit') })).toBeNull();
 });
+
+it('orders a video into the contract in work, asking only what to film', () => {
+  render(<LocaleProvider locale="ru"><CabinetListView t={t} locale="ru" state="ok" deals={[]} notice={null}
+    status={{ hasCabinet: true, request: null, orderDeal: { id: dealId, packageName: 'Старт', videosLeft: 4 } }} /></LocaleProvider>);
+  expect(screen.getByRole('button', { name: t('package.request.submit') })).toBeTruthy();
+  expect(screen.getByRole('textbox', { name: t('package.order.comment') })).toBeTruthy();
+  expect(document.querySelector('input[name="contact"]')).toBeNull();
+  expect(screen.getByText(t('package.order.hint', { name: 'Старт', left: 4 }))).toBeTruthy();
+  expect((document.querySelector('input[name="requestKey"]') as HTMLInputElement).value).toMatch(/^[0-9a-f-]{36}$/);
+});
