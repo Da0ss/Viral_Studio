@@ -623,11 +623,12 @@ h1.skeleton-head .skeleton--title { display: block; width: min(560px, 86%); heig
 }
 
 /* Agency request on /pricing and the client cabinet (/cabinet). */
-.service-package__request { display: grid; gap: 10px; padding: 24px 28px; border: 2px solid var(--ink); border-top: 0; scroll-margin-top: 96px; }
-.service-package__request h3 { margin: 0; font-size: 20px; }
-.service-package__request p { margin: 0; line-height: 1.45; }
-.service-package__request .agency-form { margin-top: 4px; }
-.service-package__request .ghost-button { min-height: 44px; }
+.cabinet-request { display: grid; gap: 10px; scroll-margin-top: 96px; }
+.cabinet-request h2 { margin: 0; font-size: 20px; }
+.cabinet-request p { margin: 0; line-height: 1.45; }
+.cabinet-request .agency-form { margin-top: 4px; }
+.cabinet-request .ghost-button { min-height: 44px; }
+.service-package__action .text-button { justify-self: start; }
 .service-package__hint { color: var(--muted); font-size: 14px; }
 .service-package__pending { display: grid; gap: 8px; }
 .client-cabinet .metrics-section > h2 { color: var(--muted); font-size: 12px; letter-spacing: .08em; }
@@ -646,4 +647,4 @@ h1.skeleton-head .skeleton--title { display: block; width: min(560px, 86%); heig
 .cabinet-revision textarea { font: inherit; font-size: 16px; font-weight: 400; padding: 8px 10px; border: 1px solid var(--ink); background: #fff; resize: vertical; min-width: 0; }
 .cabinet-revision .ghost-button { justify-self: start; min-height: 44px; }
 .agency-video-extra { display: grid; gap: 8px; flex-basis: 100%; }
-@media (max-width: 640px) { .service-package__request { padding: 20px; } .cabinet-note { max-width: 100%; } }
+@media (max-width: 640px) { .cabinet-note { max-width: 100%; } }
