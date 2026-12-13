@@ -140,9 +140,21 @@ function dateField(raw: FormDataEntryValue | null): string | null | 'invalid' {
 
 const textField = (raw: FormDataEntryValue | null) => String(raw ?? '').trim();
 
+/**
+ * The form's one-time key (requestKey): a uuid the page put into the form. Sent twice, the same key makes the
+ * database return the row it already saved instead of adding a second one. Returns {} without a key,
+ * the key as an RPC argument, or null when the field holds something else.
+ */
+function requestKeyField(form: FormData): { idempotency_key?: string } | null {
+  const key = textField(form.get('requestKey'));
+  if (key === '') return {};
+  return isUuid(key) ? { idempotency_key: key } : null;
+}
+
 export type DealArgs = {
   target: string | null; client_name: string; contact: string | null; package_name: string; budget_kzt: number; videos_agreed: number;
   status: DealStatus; starts_on: string | null; deadline: string | null; organization: string | null; notes: string | null;
+  idempotency_key?: string;
 };
 
 /** Reads the deal form. Returns the RPC arguments (without the operator) or null when a field is invalid. */
@@ -159,6 +171,8 @@ export function parseDealForm(form: FormData): DealArgs | null {
   const videos = /^\d{1,4}$/.test(videosText) ? Number(videosText) : NaN;
   const startsOn = dateField(form.get('startsOn'));
   const deadline = dateField(form.get('deadline'));
+  const key = requestKeyField(form);
+  if (key === null) return null;
   if ((target !== '' && !isUuid(target)) || clientName.length < 1 || clientName.length > 120 || contact.length > 200
     || packageName.length < 1 || packageName.length > 60 || notes.length > 2000 || !isDealStatus(status)
     || (organization !== '' && !isUuid(organization)) || budget === 'invalid' || budget === null
@@ -167,26 +181,30 @@ export function parseDealForm(form: FormData): DealArgs | null {
   return {
     target: target || null, client_name: clientName, contact: contact || null, package_name: packageName, budget_kzt: budget,
     videos_agreed: videos, status, starts_on: startsOn, deadline, organization: organization || null, notes: notes || null,
+    // An edit already names its deal, so only a new deal carries the key.
+    ...(target ? {} : key),
   };
 }
 
 /** Reads the payment form: amount in whole tenge, an optional date and note. */
-export function parsePaymentForm(form: FormData): { target_deal: string; amount_kzt: number; paid_on: string | null; note: string | null } | null {
+export function parsePaymentForm(form: FormData): { target_deal: string; amount_kzt: number; paid_on: string | null; note: string | null; idempotency_key?: string } | null {
   const deal = textField(form.get('dealId'));
   const amount = moneyField(form.get('amountKzt'), { required: true, min: 1 });
   const paidOn = dateField(form.get('paidOn'));
   const note = textField(form.get('note'));
-  if (!isUuid(deal) || amount === 'invalid' || amount === null || paidOn === 'invalid' || note.length > 200) return null;
-  return { target_deal: deal, amount_kzt: amount, paid_on: paidOn, note: note || null };
+  const key = requestKeyField(form);
+  if (!isUuid(deal) || amount === 'invalid' || amount === null || paidOn === 'invalid' || note.length > 200 || key === null) return null;
+  return { target_deal: deal, amount_kzt: amount, paid_on: paidOn, note: note || null, ...key };
 }
 
 /** Reads the video form: a title and an optional deadline. */
-export function parseDeliverableForm(form: FormData): { target_deal: string; title: string; deadline: string | null } | null {
+export function parseDeliverableForm(form: FormData): { target_deal: string; title: string; deadline: string | null; idempotency_key?: string } | null {
   const deal = textField(form.get('dealId'));
   const title = textField(form.get('title'));
   const deadline = dateField(form.get('deadline'));
-  if (!isUuid(deal) || title.length < 1 || title.length > 120 || deadline === 'invalid') return null;
-  return { target_deal: deal, title, deadline };
+  const key = requestKeyField(form);
+  if (!isUuid(deal) || title.length < 1 || title.length > 120 || deadline === 'invalid' || key === null) return null;
+  return { target_deal: deal, title, deadline, ...key };
 }
 
 /** Reads the video link form: an https address up to 500 characters, or empty to clear the link. */

@@ -1,6 +1,7 @@
 import type { MessageKey } from '@/lib/i18n/messages';
 import { requestAgencyPackage, withdrawAgencyRequest } from '@/actions/agency-client';
 import type { ClientStatus } from '@/lib/agency-client';
+import { PendingButton } from '@/components/pending-button';
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
@@ -17,7 +18,7 @@ export function CabinetRequest({ t, locale, status }: { t: Translate; locale: st
       <p>{t('package.request.pendingHint')}</p>
       <form action={withdrawAgencyRequest}>
         <input type="hidden" name="dealId" value={status.request.id} />
-        <button className="text-button agency-delete" type="submit">{t('cabinet.withdraw')}</button>
+        <PendingButton className="text-button agency-delete">{t('cabinet.withdraw')}</PendingButton>
       </form>
     </div> : <form className="agency-form" action={requestAgencyPackage}>
       <input type="hidden" name="packageName" value="Старт" />
@@ -25,7 +26,7 @@ export function CabinetRequest({ t, locale, status }: { t: Translate; locale: st
       <label className="agency-form-wide">{t('package.request.comment')}<textarea name="comment" rows={3} maxLength={1000} placeholder={t('package.request.commentPlaceholder')} /></label>
       <p className="agency-form-wide service-package__hint">{t('package.request.hint')}</p>
       <div className="billing-actions agency-form-wide">
-        <button className="ghost-button" type="submit">{t('package.request.submit')}</button>
+        <PendingButton className="ghost-button">{t('package.request.submit')}</PendingButton>
       </div>
     </form>}
   </section>;
