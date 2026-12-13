@@ -118,30 +118,30 @@ describe('client cabinet parsing', () => {
 describe('client actions', () => {
   it('sends a guest to sign in before a request', async () => {
     mocks.user.mockResolvedValue(null);
-    expect(await redirectedTo(requestAgencyPackage(form({ packageName: 'Старт', contact: '@salon' })))).toBe('/login?next=%2Fpricing%23start-request');
+    expect(await redirectedTo(requestAgencyPackage(form({ packageName: 'Старт', contact: '@salon' })))).toBe('/login?next=%2Fcabinet%23start-request');
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
-  it('saves a request and stays on /pricing, because the cabinet opens only after the contract', async () => {
+  it('saves a request and returns to the request form in the cabinet', async () => {
     mocks.rpc.mockResolvedValue({ data: dealId, error: null });
     expect(await redirectedTo(requestAgencyPackage(form({ packageName: 'Старт', contact: '@salon', comment: 'К Новому году' }))))
-      .toBe('/pricing?request=requested#start-request');
+      .toBe('/cabinet?msg=requested#start-request');
     expect(mocks.rpc).toHaveBeenCalledWith('agency_request_package', { package_name: 'Старт', contact: '@salon', comment: 'К Новому году' });
   });
 
   it('explains a refused request', async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { code: '42501' } });
-    expect(await redirectedTo(requestAgencyPackage(form({ packageName: 'Старт', contact: '@salon' })))).toBe('/pricing?request=noStudio#start-request');
-    expect(await redirectedTo(requestAgencyPackage(form({ packageName: 'Старт', contact: 'a' })))).toBe('/pricing?request=invalid#start-request');
+    expect(await redirectedTo(requestAgencyPackage(form({ packageName: 'Старт', contact: '@salon' })))).toBe('/cabinet?msg=noStudio#start-request');
+    expect(await redirectedTo(requestAgencyPackage(form({ packageName: 'Старт', contact: 'a' })))).toBe('/cabinet?msg=invalid#start-request');
   });
 
   it('withdraws an open request', async () => {
     mocks.rpc.mockResolvedValue({ data: true, error: null });
-    expect(await redirectedTo(withdrawAgencyRequest(form({ dealId })))).toBe('/pricing?request=withdrawn#start-request');
+    expect(await redirectedTo(withdrawAgencyRequest(form({ dealId })))).toBe('/cabinet?msg=withdrawn#start-request');
     expect(mocks.rpc).toHaveBeenCalledWith('agency_withdraw_request', { target: dealId });
     mocks.rpc.mockResolvedValue({ data: false, error: null });
-    expect(await redirectedTo(withdrawAgencyRequest(form({ dealId })))).toBe('/pricing?request=missing#start-request');
-    expect(await redirectedTo(withdrawAgencyRequest(form({ dealId: 'bad' })))).toBe('/pricing?request=invalid#start-request');
+    expect(await redirectedTo(withdrawAgencyRequest(form({ dealId })))).toBe('/cabinet?msg=missing#start-request');
+    expect(await redirectedTo(withdrawAgencyRequest(form({ dealId: 'bad' })))).toBe('/cabinet?msg=invalid#start-request');
   });
 
   it('sends a revision request', async () => {
@@ -183,5 +183,16 @@ describe('client status and pages', () => {
     const page = await CabinetPage({ searchParams: Promise.resolve({ msg: 'revision' }) });
     expect(mocks.rpc).toHaveBeenCalledWith('agency_my_deals');
     expect(JSON.stringify(page)).toContain(dealId);
+  });
+
+  it('gives the cabinet the request status, so the form shows there', async () => {
+    const request = { id: dealId, created_at: '2026-12-13T05:00:00Z' };
+    mocks.rpc.mockImplementation(async (name: string) => name === 'agency_my_status'
+      ? { data: { has_cabinet: false, request }, error: null }
+      : { data: [], error: null });
+    const page = await CabinetPage({ searchParams: Promise.resolve({ msg: 'requested' }) }) as { props: Record<string, unknown> };
+    expect(mocks.rpc).toHaveBeenCalledWith('agency_my_status');
+    expect(page.props.status).toEqual(parseClientStatus({ has_cabinet: false, request }));
+    expect(page.props.notice).toBe('requested');
   });
 });

@@ -10,8 +10,8 @@ import { isUuid } from '@/lib/uuid';
 // The client actions run with the signed-in user's own session. The database functions check that the
 // user belongs to the deal's organization, so a client can never reach another client's deal.
 
-// The cabinet opens only after the team confirms the deal, so the request and its withdrawal stay on /pricing.
-const requestFormPath = (notice: CabinetNotice) => `/pricing?request=${notice}#start-request` as Route;
+// The request form and its withdrawal live in the cabinet, under the list of contracts.
+const requestFormPath = (notice: CabinetNotice) => `/cabinet?msg=${notice}#start-request` as Route;
 const cabinetPath = (notice: CabinetNotice) => `/cabinet?msg=${notice}` as Route;
 const dealPath = (id: string, notice: CabinetNotice) => `/cabinet/${id}?msg=${notice}` as Route;
 
@@ -28,7 +28,7 @@ function refresh(dealId?: string) {
 
 /** A request for the «Старт» package from the site. It becomes a deal in negotiation that the team confirms in the admin panel. */
 export async function requestAgencyPackage(form: FormData): Promise<void> {
-  if (!await getCurrentUser()) redirect('/login?next=%2Fpricing%23start-request' as Route);
+  if (!await getCurrentUser()) redirect('/login?next=%2Fcabinet%23start-request' as Route);
   const args = parseRequestForm(form);
   if (!args) redirect(requestFormPath('invalid'));
   let savedId: string | null = null;

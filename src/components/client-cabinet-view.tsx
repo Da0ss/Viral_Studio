@@ -2,7 +2,8 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import type { MessageKey } from '@/lib/i18n/messages';
 import { requestVideoRevision } from '@/actions/agency-client';
-import { canRequestRevision, type CabinetNotice, type ClientDeal, type ClientDealDetail } from '@/lib/agency-client';
+import { canRequestRevision, noClientStatus, type CabinetNotice, type ClientDeal, type ClientDealDetail, type ClientStatus } from '@/lib/agency-client';
+import { CabinetRequest } from '@/components/cabinet-request';
 import type { AgencyDeliverable, DealStatus } from '@/lib/agency';
 import { PendingButton } from '@/components/pending-button';
 
@@ -23,13 +24,13 @@ const statusKey = (status: DealStatus): MessageKey => `cabinet.status.${status}`
 
 function Notice({ t, notice }: { t: Translate; notice: CabinetNotice | null }) {
   if (!notice) return null;
-  const ok = notice === 'revision';
+  const ok = notice === 'revision' || notice === 'requested' || notice === 'withdrawn';
   return <div className={`billing-notice ${ok ? 'ok' : 'error'}`} role={ok ? 'status' : 'alert'}><p>{t(`cabinet.notice.${notice}`)}</p></div>;
 }
 
-/** /cabinet: the client's deals with PopLab. */
-export function CabinetListView({ t, locale, state, deals, notice }: {
-  t: Translate; locale: string; state: CabinetState; deals: ClientDeal[]; notice: CabinetNotice | null;
+/** /cabinet: the client's deals with PopLab and the request form for a new package. */
+export function CabinetListView({ t, locale, state, deals, notice, status = noClientStatus }: {
+  t: Translate; locale: string; state: CabinetState; deals: ClientDeal[]; notice: CabinetNotice | null; status?: ClientStatus;
 }) {
   const { int, kzt, date } = formats(locale);
   return <main className="page migration-page admin-metrics admin-agency client-cabinet">
@@ -40,7 +41,6 @@ export function CabinetListView({ t, locale, state, deals, notice }: {
     {state !== 'ok' ? <div className="billing-notice error" role="alert"><p>{t(state === 'notReady' ? 'cabinet.notReady' : 'cabinet.loadFailed')}</p></div>
       : deals.length === 0 ? <section className="metrics-section">
         <p className="metrics-note">{t('cabinet.empty')}</p>
-        <p><Link className="ghost-button" href={'/pricing#start-request' as Route}>{t('cabinet.emptyCta')}</Link></p>
       </section>
       : <section className="metrics-section">
         <ul className="agency-deals">{deals.map(deal => <li key={deal.id}>
@@ -59,8 +59,8 @@ export function CabinetListView({ t, locale, state, deals, notice }: {
             </span>
           </Link>
         </li>)}</ul>
-        <p className="metrics-links"><Link className="text-button" href={'/pricing#start-request' as Route}>{t('cabinet.newRequest')}</Link></p>
       </section>}
+    {state === 'ok' && <CabinetRequest t={t} locale={locale} status={status} />}
   </main>;
 }
 
@@ -112,7 +112,7 @@ export function CabinetDealView({ t, locale, deal, notice }: { t: Translate; loc
     </section>}
     {deal.status === 'cancelled' && <section className="metrics-section">
       <p className="metrics-note">{t('cabinet.cancelledNote')}</p>
-      <p><Link className="ghost-button" href={'/pricing#start-request' as Route}>{t('cabinet.newRequest')}</Link></p>
+      <p><Link className="ghost-button" href={'/cabinet#start-request' as Route}>{t('cabinet.newRequest')}</Link></p>
     </section>}
 
     {(deal.budgetKzt > 0 || deal.videosAgreed > 0) && <section className="metrics-cards" aria-label={t('cabinet.dealTitle', { name: deal.packageName })}>
