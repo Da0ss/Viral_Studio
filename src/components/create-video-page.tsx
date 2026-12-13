@@ -70,12 +70,14 @@ function statusKey(status: string, dispatchState?: string): MessageKey {
   return ['queued', 'running', 'failed', 'cancelled'].includes(status) ? `generation.status.${status}` as MessageKey : 'generation.statusUnknown';
 }
 
-export default function CreateVideoPage({ projects, plan = null, recent = [], starter, firstVideo = false }: {
+export default function CreateVideoPage({ projects, plan = null, recent = [], starter, reusePrompt, firstVideo = false }: {
   projects: { id: string; name: string }[];
   plan?: CreatePlanSummary | null;
   recent?: CreateRecentItem[];
   /** The onboarding answer; it fills the idea field with a ready idea. */
   starter?: StarterNiche;
+  /** The prompt of an earlier video, from «Создать похожий ролик»; it fills the idea field and the style. */
+  reusePrompt?: string;
   /** True until the user has made a video on the free plan. */
   firstVideo?: boolean;
 }) {
@@ -83,8 +85,9 @@ export default function CreateVideoPage({ projects, plan = null, recent = [], st
   const router = useRouter();
   const [model, setModel] = useState<VideoModelId | ''>(defaultModel);
   const [projectId, setProjectId] = useState<string>(projects[0]?.id ?? '');
-  const [style, setStyle] = useState<StyleId>('none');
-  const [prompt, setPrompt] = useState(() => starter ? t(starterIdeaKey(starter)).slice(0, ideaMaxLength) : '');
+  const [style, setStyle] = useState<StyleId>(() => reusePrompt ? ideaFromPrompt(reusePrompt).style : 'none');
+  const [prompt, setPrompt] = useState(() => reusePrompt ? ideaFromPrompt(reusePrompt).idea.slice(0, ideaMaxLength)
+    : starter ? t(starterIdeaKey(starter)).slice(0, ideaMaxLength) : '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needsUpgrade, setNeedsUpgrade] = useState(false);

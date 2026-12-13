@@ -22,7 +22,7 @@ export function CabinetRequest({ t, locale, status }: { t: Translate; locale: st
       <label className="agency-form-wide">{t('package.order.comment')}<textarea name="comment" rows={3} required maxLength={1000} placeholder={t('package.request.commentPlaceholder')} /></label>
       <p className="agency-form-wide service-package__hint">{t('package.order.hint', { name: status.orderDeal.packageName, left: status.orderDeal.videosLeft })}</p>
       <div className="billing-actions agency-form-wide">
-        <PendingButton className="ghost-button">{t('package.request.submit')}</PendingButton>
+        <PendingButton className="cta"><span>{t('package.request.submit')}</span><i className="icon ph ph-arrow-right" aria-hidden="true" /></PendingButton>
       </div>
     </form> : status.request ? <div className="service-package__pending">
       <p>{requestDate ? t('package.request.pending', { date: requestDate }) : t('package.request.pendingNoDate')}</p>
@@ -38,7 +38,7 @@ export function CabinetRequest({ t, locale, status }: { t: Translate; locale: st
       <label className="agency-form-wide">{t('package.request.comment')}<textarea name="comment" rows={3} maxLength={1000} placeholder={t('package.request.commentPlaceholder')} /></label>
       <p className="agency-form-wide service-package__hint">{t('package.request.hint')}</p>
       <div className="billing-actions agency-form-wide">
-        <PendingButton className="ghost-button">{t('package.request.submit')}</PendingButton>
+        <PendingButton className="cta"><span>{t('package.request.submit')}</span><i className="icon ph ph-arrow-right" aria-hidden="true" /></PendingButton>
       </div>
     </form>}
   </section>;

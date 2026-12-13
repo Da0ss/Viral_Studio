@@ -41,7 +41,8 @@ export function Header({ user, billingAdmin = false, hasCabinet = false }: Heade
         {navigation.map((item) => <Link key={item.href} className={pathname === item.href ? 'active' : ''} aria-current={pathname === item.href ? 'page' : undefined} href={item.href}>{t(item.key)}</Link>)}
       </nav>
       <div className="account">
-        <Link className="icon-button" href="/projects" aria-label={t('nav.search')}><i className="icon ph ph-magnifying-glass" /></Link>
+        {user && <Link className="icon-button" href="/projects" aria-label={t('nav.search')}><i className="icon ph ph-magnifying-glass" /></Link>}
+        {user && <Link className="icon-button" href={'/generations' as Route} aria-label={t('nav.history')}><i className="icon ph ph-clock-counter-clockwise" /></Link>}
         {user && billingAdmin && <BillingInboxLink />}
         {user && hasCabinet && <Link className="icon-button" href={'/cabinet' as Route} aria-label={t('nav.cabinet')}><i className="icon ph ph-briefcase" /></Link>}
         {user && <Link className="icon-button" href={'/notifications' as Route} aria-label={t('nav.notifications')}><i className="icon ph ph-bell" /></Link>}
@@ -51,7 +52,7 @@ export function Header({ user, billingAdmin = false, hasCabinet = false }: Heade
       </div>
       <nav id="mobile-nav" className={`mobile-nav ${isMobileMenuOpen ? 'open' : ''}`} aria-label={t('nav.mobile')}>
         {navigation.map((item) => <Link key={item.href} href={item.href} onClick={() => setMobileMenuOpen(false)}>{t(item.key)}</Link>)}
-        {user ? <>{hasCabinet && <Link href={'/cabinet' as Route} onClick={() => setMobileMenuOpen(false)}>{t('nav.cabinet')}</Link>}<Link href="/profile" onClick={() => setMobileMenuOpen(false)}>{t('nav.profileLabel')}</Link><form action={logout}><button className="mobile-logout" type="submit">{t('nav.logout')}</button></form></> : <Link href="/login" onClick={() => setMobileMenuOpen(false)}>{t('nav.login')}</Link>}
+        {user ? <>{hasCabinet && <Link href={'/cabinet' as Route} onClick={() => setMobileMenuOpen(false)}>{t('nav.cabinet')}</Link>}<Link href={'/generations' as Route} onClick={() => setMobileMenuOpen(false)}>{t('nav.history')}</Link><Link href="/profile" onClick={() => setMobileMenuOpen(false)}>{t('nav.profileLabel')}</Link><form action={logout}><button className="mobile-logout" type="submit">{t('nav.logout')}</button></form></> : <><Link href="/login" onClick={() => setMobileMenuOpen(false)}>{t('nav.login')}</Link><Link className="mobile-register" href="/register" onClick={() => setMobileMenuOpen(false)}>{t('auth.register.submit')}</Link></>}
       </nav>
     </header>
   );

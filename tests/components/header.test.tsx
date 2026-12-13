@@ -53,3 +53,17 @@ it('shows the client cabinet link only when the team confirmed a contract', () =
   expect(screen.getAllByRole('link', { name: 'Client area' }).length).toBeGreaterThan(0);
   expect(screen.getAllByRole('link', { name: 'Client area' })[0].getAttribute('href')).toBe('/cabinet');
 });
+
+it('offers guests sign-up in the mobile menu and hides links that only lead to sign-in', () => {
+  render(<LocaleProvider locale="en"><Header user={null} /></LocaleProvider>);
+  expect(screen.queryByRole('link', { name: 'Search projects' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'History' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Create account' }).getAttribute('href')).toBe('/register');
+});
+
+it('shows the generation history link to signed-in users', () => {
+  render(<LocaleProvider locale="en"><Header user={{ email: 'a@example.test' }} /></LocaleProvider>);
+  const links = screen.getAllByRole('link', { name: 'History' });
+  expect(links.length).toBeGreaterThan(0);
+  expect(links.every(link => link.getAttribute('href') === '/generations')).toBe(true);
+});

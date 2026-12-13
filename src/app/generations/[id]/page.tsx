@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { Route } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { GenerationStatus } from '@/components/generation-status';
 import { MediaDownload } from '@/components/media-download';
@@ -57,5 +58,6 @@ export default async function GenerationPage({ params }: { params: Promise<{ id:
       ? <video src={videoUrl} controls playsInline preload="metadata" aria-label={translate(locale, 'generation.videoLabel')} className="generation-detail-video" />
       : <p role="status">{translate(locale, 'generation.videoUnavailable')}</p>)}
       <MediaDownload id={assetId} canDelete={canCancel} /></section>}
+    {canCancel && <div className="page-actions"><Link className="cta" href={`/create?from=${job.id}` as Route}><span>{translate(locale, 'generation.createSimilar')}</span><i className="icon ph ph-arrow-right" aria-hidden="true" /></Link></div>}
   </main>;
 }

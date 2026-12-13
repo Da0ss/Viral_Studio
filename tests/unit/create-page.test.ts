@@ -295,3 +295,15 @@ it('defines the new generation keys in every locale', () => {
   const keys = ['msg.generation.modelUnavailable', 'msg.generation.noProject', 'generation.createTitle', 'generation.createSubtitle', 'generation.model', 'generation.modelPicker', 'generation.noModels', 'generation.videoUnavailable', 'generation.videoLabel', 'generation.promptCount', 'generation.ideaPlaceholder', 'generation.examplesLabel', 'generation.example.salon', 'generation.example.salonPrompt', 'generation.example.nails', 'generation.example.nailsPrompt', 'generation.example.coffee', 'generation.example.coffeePrompt', 'generation.example.fashion', 'generation.example.fashionPrompt', 'generation.style', 'generation.style.none', 'generation.style.cinematic', 'generation.style.ad', 'generation.style.ugc', 'generation.createVideo', 'generation.costOne', 'generation.previewEmpty', 'generation.previewProgress', 'generation.previewEstimate', 'generation.previewFailed', 'generation.openDetails', 'generation.recentTitle', 'generation.recentEmpty', 'generation.reuse'] as const;
   for (const locale of ['ru', 'en', 'kk'] as const) for (const key of keys) expect(dictionaries[locale][key]?.trim(), `${locale}:${key}`).toBeTruthy();
 });
+
+it('ignores a «create similar» link that does not name a generation', async () => {
+  mocks.organizations.mockResolvedValue([{ id: 'organization', name: 'Studio', role: 'owner' }]);
+  mocks.createClient.mockResolvedValue(queryClient([{ role: 'owner', projects: projects[0] }]));
+  const page = await CreatePage({ searchParams: Promise.resolve({ from: 'not-a-job' }) });
+  expect(page.props.reusePrompt).toBeUndefined();
+});
+
+it('prefills the idea and the style from the prompt of an earlier video', () => {
+  render(createElement(CreateVideoPage, { projects, reusePrompt: composePrompt('Coffee shop morning', 'cinematic') }));
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Coffee shop morning');
+});

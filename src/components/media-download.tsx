@@ -12,7 +12,7 @@ export function MediaDownload({ id, canDelete }: { id: string; canDelete: boolea
     <form action={action}>
       <input type="hidden" name="assetId" value={id} />
       <button type="submit" className="ghost-button" disabled={pending}>{pending ? t('media.preparingDownload') : state.url ? t('media.refreshLink') : t('media.prepareDownload')}</button>
-      {!pending && state.url && <p><a href={state.url} rel="noreferrer" onClick={() => trackEvent('video_download')}>{t('media.downloadFile')}</a><small> {t('media.linkHelp')}</small></p>}
+      {!pending && state.url && <p><a className="media-download__link" href={state.url} rel="noreferrer" onClick={() => trackEvent('video_download')}>{t('media.downloadFile')}</a><small> {t('media.linkHelp')}</small></p>}
       {state.error && <p role="alert">{tm(state.error)}</p>}
     </form>
     {canDelete && <form action={deleteAction} onSubmit={event => { if (!window.confirm(t('media.deleteConfirm'))) event.preventDefault(); }}>
