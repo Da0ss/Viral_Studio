@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '@/components/locale-provider';
 import { AuthForm, EmailCodeForm } from '@/components/auth-form';
 import type { AuthState } from '@/lib/auth/types';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 it.each([
   ['en', 'Password', 'The email or password is incorrect.'],
@@ -78,4 +78,39 @@ it.each(['reset', 'change'] as const)('%s mode shows the authenticator code fiel
   expect(input.inputMode).toBe('numeric');
   expect(input.autocomplete).toBe('one-time-code');
   expect(input.pattern).toBe('[0-9]{6}');
+});
+
+it('offers sign-in and password reset when the address already has an account', async () => {
+  const action = async (): Promise<AuthState> => ({ error: 'msg.auth.accountExists', code: 'account_exists' });
+  render(<LocaleProvider locale="ru"><AuthForm action={action} submitLabel="Go" mode="register" next="/projects" /></LocaleProvider>);
+  fireEvent.submit(screen.getByRole('button', { name: 'Go' }).closest('form')!);
+  expect((await screen.findByRole('alert')).textContent).toBe('Аккаунт с этим адресом уже есть. Войдите или сбросьте пароль.');
+  expect(screen.getByRole('link', { name: 'Войти' }).getAttribute('href')).toBe('/login?next=%2Fprojects');
+  expect(screen.getByRole('link', { name: 'Сбросить пароль' }).getAttribute('href')).toBe('/forgot-password');
+});
+
+it('shows a forgot-password link right after a wrong password', async () => {
+  const action = async (): Promise<AuthState> => ({ error: 'msg.auth.invalidCredentials', code: 'invalid_credentials' });
+  render(<LocaleProvider locale="ru"><AuthForm action={action} submitLabel="Go" mode="login" /></LocaleProvider>);
+  expect(screen.queryByRole('link', { name: 'Забыли пароль?' })).toBeNull();
+  fireEvent.submit(screen.getByRole('button', { name: 'Go' }).closest('form')!);
+  expect((await screen.findByRole('link', { name: 'Забыли пароль?' })).getAttribute('href')).toBe('/forgot-password');
+});
+
+it('lets the user send the confirmation email again after 60 seconds', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const action = async (): Promise<AuthState> => ({ success: 'msg.auth.confirmEmail', code: 'confirm_email', email: 'user@example.invalid' });
+  const resend = vi.fn(async (): Promise<AuthState> => ({ success: 'msg.auth.confirmResent' }));
+  render(<LocaleProvider locale="en"><AuthForm action={action} resendAction={resend} submitLabel="Go" mode="register" /></LocaleProvider>);
+  fireEvent.submit(screen.getByRole('button', { name: 'Go' }).closest('form')!);
+  const button = await screen.findByRole('button', { name: /Send again in \d+ s/ }) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  expect(screen.getByRole('status').textContent).toBe('Check your email and confirm your address to sign in.');
+  await act(async () => { vi.advanceTimersByTime(61_000); });
+  const ready = screen.getByRole('button', { name: 'Send the email again' }) as HTMLButtonElement;
+  expect(ready.disabled).toBe(false);
+  fireEvent.submit(ready.closest('form')!);
+  expect(await screen.findByText('We sent the email again. Check your inbox.')).toBeTruthy();
+  expect((resend.mock.calls[0] as unknown as [AuthState, FormData])[1].get('email')).toBe('user@example.invalid');
+  expect((screen.getByRole('button', { name: /Send again in \d+ s/ }) as HTMLButtonElement).disabled).toBe(true);
 });

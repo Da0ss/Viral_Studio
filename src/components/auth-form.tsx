@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import type { Route } from 'next';
 import { useActionState, useEffect, useId, useState, type InputHTMLAttributes } from 'react';
 import { initialAuthState, type AuthState } from '@/lib/auth/types';
 import { useI18n } from '@/components/locale-provider';
@@ -14,6 +16,8 @@ interface AuthFormProps {
   next?: string;
   /** Password forms only: the user has a verified TOTP factor and an aal1 session, so the authenticator code is required. */
   requireTotp?: boolean;
+  /** Sign-up only: sends the confirmation email again from the "check your email" screen. */
+  resendAction?: AuthAction;
 }
 
 type PasswordFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'id'> & { label: string };
@@ -38,14 +42,16 @@ export function PasswordField({ label, ...inputProps }: PasswordFieldProps) {
   );
 }
 
-export function AuthForm({ action, submitLabel, mode, next, requireTotp = false }: AuthFormProps) {
+export function AuthForm({ action, submitLabel, mode, next, requireTotp = false, resendAction }: AuthFormProps) {
   const { t, tm } = useI18n();
   const [state, formAction, isPending] = useActionState(action, initialAuthState);
   const isNewPassword = mode === 'reset' || mode === 'change';
   // Sign-up with email confirmation returns a message instead of a redirect, so track it here.
   const signedUp = mode === 'register' && Boolean(state.success);
   useEffect(() => { if (signedUp) trackEvent('sign_up', { method: 'email' }); }, [signedUp]);
+  const loginHref = (next ? `/login?${new URLSearchParams({ next })}` : '/login') as Route;
   return (
+    <>
     <form className="auth-form" action={formAction}>
       {next && <input type="hidden" name="next" value={next} />}
       {!isNewPassword && <label>{t('auth.email')}<input name="email" type="email" autoComplete="email" required disabled={isPending} /></label>}
@@ -53,8 +59,47 @@ export function AuthForm({ action, submitLabel, mode, next, requireTotp = false 
       <PasswordField label={isNewPassword ? t('auth.newPassword') : t('auth.password')} name="password" minLength={8} autoComplete={isNewPassword || mode === 'register' ? 'new-password' : 'current-password'} required disabled={isPending} />
       {isNewPassword && requireTotp && <label>{t('auth.mfaCode')}<input name="totp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required disabled={isPending} /></label>}
       {state.error && <p className="auth-message error" role="alert">{tm(state.error)}</p>}
-      {state.success && <p className="auth-message success" role="status">{tm(state.success)}</p>}
+      {state.code === 'account_exists' && (
+        <div className="page-actions auth-actions">
+          <Link className="cta" href={loginHref}><span>{t('auth.login.submit')}</span><i className="icon ph ph-arrow-right" aria-hidden="true" /></Link>
+          <Link className="ghost-button" href="/forgot-password">{t('auth.resetPassword')}</Link>
+        </div>
+      )}
+      {state.code === 'invalid_credentials' && <Link className="text-button" href="/forgot-password">{t('auth.forgotPassword')}</Link>}
+      {state.success && !(resendAction && state.code === 'confirm_email') && <p className="auth-message success" role="status">{tm(state.success)}</p>}
       <button className="cta" type="submit" disabled={isPending}><span>{isPending ? t('auth.wait') : submitLabel}</span><i className="icon ph ph-arrow-right" /></button>
+    </form>
+    {/* Its own form after the sign-up form: forms cannot nest, and the sign-up form clears its fields after each submit. */}
+    {resendAction && state.code === 'confirm_email' && state.success && <ResendConfirmationForm key={state.email} action={resendAction} email={state.email ?? ''} next={next} message={state.success} />}
+    </>
+  );
+}
+
+const RESEND_COOLDOWN_SECONDS = 60;
+type ResendState = AuthState & { sentAt?: number };
+
+/** "Check your email" with a resend button that waits 60 seconds between sends, so the client stays under the provider's email limit. */
+export function ResendConfirmationForm({ action, email, next, message }: { action: AuthAction; email: string; next?: string; message: string }) {
+  const { t, tm } = useI18n();
+  // Each finished attempt, sent or refused, starts the wait again: `sentAt` is stamped inside the action, not during render.
+  const [state, resendAction, isSending] = useActionState(async (previous: ResendState, formData: FormData): Promise<ResendState> => ({ ...(await action(previous, formData)), sentAt: Date.now() }), {} as ResendState);
+  const [shownAt] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  // `now` can lag up to one tick behind a fresh `sentAt`, so the count is capped at the full wait.
+  const secondsLeft = Math.min(RESEND_COOLDOWN_SECONDS, Math.max(0, Math.ceil(((state.sentAt ?? shownAt) + RESEND_COOLDOWN_SECONDS * 1000 - now) / 1000)));
+  const waiting = secondsLeft > 0;
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <form className="auth-form auth-resend" action={resendAction}>
+      <input type="hidden" name="email" value={email} />
+      {next && <input type="hidden" name="next" value={next} />}
+      <p className="auth-message success" role="status">{tm(state.success ?? message)}</p>
+      {state.error && <p className="auth-message error" role="alert">{tm(state.error)}</p>}
+      <p className="auth-message">{t('auth.checkSpam')}</p>
+      <button className="ghost-button" type="submit" disabled={isSending || waiting}>{isSending ? t('auth.wait') : waiting ? t('auth.resendEmailIn', { seconds: secondsLeft }) : t('auth.resendEmail')}</button>
     </form>
   );
 }
