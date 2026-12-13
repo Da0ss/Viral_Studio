@@ -6,6 +6,7 @@ it.each([
   ['Personal daily generation limit reached', 'msg.generation.personalLimit'],
   ['media quota exceeded', 'msg.generation.quota'],
   ['Generation model unavailable', 'msg.generation.modelUnavailable'],
+  ['Plan model unavailable', 'msg.generation.planModel'],
   ['forbidden', 'msg.generation.forbidden'],
   ['permission denied 42501', 'msg.generation.forbidden'],
   ['Idempotency key conflict', 'msg.generation.keyConflict'],

@@ -57,7 +57,7 @@ export function ideaFromPrompt(prompt: string): { idea: string; style: StyleId }
   return { idea: prompt, style: 'none' };
 }
 
-export interface CreatePlanSummary { generationsLeft: number | null; generationLimit: number | null; usedPercent: number; free?: boolean }
+export interface CreatePlanSummary { generationsLeft: number | null; generationLimit: number | null; usedPercent: number; free?: boolean; allowedModels?: readonly VideoModelId[] }
 export interface CreateRecentItem { id: string; status: string; dispatch_state: string; prompt: string; hasResult: boolean; created_at: string }
 type Job = { id: string; model: string; status: string; videoUrl: string | null };
 
@@ -83,7 +83,10 @@ export default function CreateVideoPage({ projects, plan = null, recent = [], st
 }) {
   const { locale, t, tm } = useI18n();
   const router = useRouter();
-  const [model, setModel] = useState<VideoModelId | ''>(defaultModel);
+  // Without a plan summary every model is offered; the database still checks the plan.
+  const allowed = (id: VideoModelId) => !plan?.allowedModels || plan.allowedModels.includes(id);
+  const [model, setModel] = useState<VideoModelId | ''>(() => allowed(defaultModel as VideoModelId) ? defaultModel
+    : pricedModels.find(item => allowed(item.id))?.id ?? defaultModel);
   const [projectId, setProjectId] = useState<string>(projects[0]?.id ?? '');
   const [style, setStyle] = useState<StyleId>(() => reusePrompt ? ideaFromPrompt(reusePrompt).style : 'none');
   const [prompt, setPrompt] = useState(() => reusePrompt ? ideaFromPrompt(reusePrompt).idea.slice(0, ideaMaxLength)
@@ -221,7 +224,9 @@ export default function CreateVideoPage({ projects, plan = null, recent = [], st
         <div className="create-studio__settings">
           <label className="create-studio__setting"><span>{t('generation.model')}</span>
             <select value={model} onChange={event => setModel(event.target.value as VideoModelId)} disabled={loading}>
-              {pricedModels.map(item => <option key={item.id} value={item.id}>{item.name} · {item.cost}</option>)}
+              {pricedModels.map(item => allowed(item.id)
+                ? <option key={item.id} value={item.id}>{item.name} · {item.cost}</option>
+                : <option key={item.id} value={item.id} disabled>{t('generation.modelPaid', { name: item.name })}</option>)}
             </select>
           </label>
           <label className="create-studio__setting"><span>{t('generation.style')}</span>
@@ -234,6 +239,7 @@ export default function CreateVideoPage({ projects, plan = null, recent = [], st
               {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
             </select>
           </label>}
+          {pricedModels.some(item => !allowed(item.id)) && <small className="create-studio__model-hint">{t('generation.freeModelHint')}{' '}<Link href="/pricing">{t('generation.upgrade')}</Link></small>}
         </div>
         <div className="create-studio__submit">
           <button className="cta" type="submit" disabled={busy || !prompt.trim()}>

@@ -7,6 +7,7 @@ import { parseDeliverable, parseVideoNoteForm, parseVideoUrlForm } from '@/lib/a
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
+  from: vi.fn(),
   user: vi.fn(),
   revalidatePath: vi.fn(),
   notFound: vi.fn(() => { throw new Error('NOT_FOUND'); }),
@@ -15,7 +16,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({ notFound: mocks.notFound, redirect: mocks.redirect }));
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidatePath }));
-vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ rpc: mocks.rpc }), getCurrentUser: mocks.user }));
+vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ rpc: mocks.rpc, from: mocks.from }), getCurrentUser: mocks.user }));
 vi.mock('@/lib/i18n/server', () => ({ getServerTranslator: async () => ({ locale: 'ru', t: (key: string) => key }) }));
 
 import { requestAgencyPackage, requestVideoRevision, withdrawAgencyRequest } from '@/actions/agency-client';
@@ -150,9 +151,50 @@ describe('client actions', () => {
     expect(await redirectedTo(requestAgencyPackage(form({ packageName: 'Старт', comment: 'x' })))).toBe('/cabinet?msg=failed#start-request');
   });
 
+  it('makes a studio for a client who has none and sends the order again', async () => {
+    const insert = vi.fn().mockResolvedValue({ error: null });
+    const maybeSingle = vi.fn().mockResolvedValue({ data: { display_name: 'Lavanda' }, error: null });
+    mocks.from.mockImplementation((table: string) => table === 'profiles'
+      ? { select: () => ({ eq: () => ({ maybeSingle }) }) }
+      : { insert });
+    mocks.rpc
+      .mockResolvedValueOnce({ data: null, error: { code: '42501', message: 'No studio' } })
+      .mockResolvedValueOnce({ data: { id: dealId, kind: 'request' }, error: null });
+    expect(await redirectedTo(requestAgencyPackage(form({ packageName: 'Старт', contact: '@salon', requestKey: videoId }))))
+      .toBe('/cabinet?msg=requested#start-request');
+    expect(mocks.from).toHaveBeenCalledWith('organizations');
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ name: 'Lavanda', created_by: 'u1' }));
+    expect(insert.mock.calls[0][0].slug).toMatch(/^studio-[0-9a-f-]{36}$/);
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+    expect(mocks.rpc).toHaveBeenLastCalledWith('agency_request_package',
+      { package_name: 'Старт', contact: '@salon', comment: null, idempotency_key: videoId });
+  });
+
+  it('names the new studio from the onboarding text when the profile has no name', async () => {
+    const insert = vi.fn().mockResolvedValue({ error: null });
+    mocks.from.mockImplementation((table: string) => table === 'profiles'
+      ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }
+      : { insert });
+    mocks.rpc
+      .mockResolvedValueOnce({ data: null, error: { code: '42501', message: 'No studio' } })
+      .mockResolvedValueOnce({ data: { id: dealId, kind: 'request' }, error: null });
+    expect(await redirectedTo(requestAgencyPackage(form({ packageName: 'Старт', contact: '@salon' })))).toBe('/cabinet?msg=requested#start-request');
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ name: 'onboarding.studioName' }));
+  });
+
+  it('keeps the no-studio notice when the studio cannot be made', async () => {
+    mocks.from.mockImplementation((table: string) => table === 'profiles'
+      ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }
+      : { insert: async () => ({ error: { code: '42501' } }) });
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: '42501', message: 'No studio' } });
+    expect(await redirectedTo(requestAgencyPackage(form({ packageName: 'Старт', contact: '@salon' })))).toBe('/cabinet?msg=noStudio#start-request');
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
+
   it('explains a refused request', async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { code: '42501' } });
     expect(await redirectedTo(requestAgencyPackage(form({ packageName: 'Старт', contact: '@salon' })))).toBe('/cabinet?msg=noStudio#start-request');
+    expect(mocks.from).not.toHaveBeenCalled();
     expect(await redirectedTo(requestAgencyPackage(form({ packageName: 'Старт', contact: 'a' })))).toBe('/cabinet?msg=invalid#start-request');
   });
 
