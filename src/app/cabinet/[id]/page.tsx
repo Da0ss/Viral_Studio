@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import { pageTitle } from '@/lib/i18n/page-title';
 import { notFound, redirect } from 'next/navigation';
 import { createClient, getCurrentUser } from '@/lib/supabase/server';
 import { getServerTranslator } from '@/lib/i18n/server';
@@ -7,7 +7,7 @@ import { CabinetDealView } from '@/components/client-cabinet-view';
 import { isUuid } from '@/lib/uuid';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'Contract', robots: { index: false, follow: false } };
+export const generateMetadata = pageTitle('meta.contract');
 
 // One deal of the client. Another client's deal reads as not found.
 export default async function CabinetDealPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ msg?: string | string[] }> }) {

@@ -1,8 +1,11 @@
 import Link from 'next/link';
+import { pageTitle } from '@/lib/i18n/page-title';
 import { ProjectChat } from '@/components/project-chat';
 import { getProjectChat } from '@/lib/messages';
 import { getCurrentProfile } from '@/lib/profile';
 import { translate, translateMessage } from '@/lib/i18n/messages';
+
+export const generateMetadata = pageTitle('meta.projectChat');
 
 export default async function ProjectChatPage({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = await params;

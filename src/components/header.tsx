@@ -14,9 +14,9 @@ const navigation: Array<{ href: StudioRoute; key: 'nav.create' | 'nav.projects' 
   { href: '/team', key: 'nav.team' }, { href: '/media', key: 'nav.media' }, { href: '/pricing', key: 'nav.pricing' },
 ];
 
-interface HeaderProps { user: { email?: string | null; name?: string } | null; billingAdmin?: boolean; hasCabinet?: boolean; }
+interface HeaderProps { user: { email?: string | null; name?: string } | null; billingAdmin?: boolean; hasCabinet?: boolean; unreadNotifications?: number; }
 
-export function Header({ user, billingAdmin = false, hasCabinet = false }: HeaderProps) {
+export function Header({ user, billingAdmin = false, hasCabinet = false, unreadNotifications = 0 }: HeaderProps) {
   const pathname = usePathname();
   const { t } = useI18n();
   const [isMobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -41,11 +41,11 @@ export function Header({ user, billingAdmin = false, hasCabinet = false }: Heade
         {navigation.map((item) => <Link key={item.href} className={pathname === item.href ? 'active' : ''} aria-current={pathname === item.href ? 'page' : undefined} href={item.href}>{t(item.key)}</Link>)}
       </nav>
       <div className="account">
-        {user && <Link className="icon-button" href="/projects" aria-label={t('nav.search')}><i className="icon ph ph-magnifying-glass" /></Link>}
-        {user && <Link className="icon-button" href={'/generations' as Route} aria-label={t('nav.history')}><i className="icon ph ph-clock-counter-clockwise" /></Link>}
+        {user && <Link className="icon-button" href="/projects" aria-label={t('nav.search')}><i className="icon ph ph-magnifying-glass" aria-hidden="true" /></Link>}
+        {user && <Link className="icon-button" href={'/generations' as Route} aria-label={t('nav.history')}><i className="icon ph ph-clock-counter-clockwise" aria-hidden="true" /></Link>}
         {user && billingAdmin && <BillingInboxLink />}
-        {user && hasCabinet && <Link className="icon-button" href={'/cabinet' as Route} aria-label={t('nav.cabinet')}><i className="icon ph ph-briefcase" /></Link>}
-        {user && <Link className="icon-button" href={'/notifications' as Route} aria-label={t('nav.notifications')}><i className="icon ph ph-bell" /></Link>}
+        {user && hasCabinet && <Link className="icon-button" href={'/cabinet' as Route} aria-label={t('nav.cabinet')}><i className="icon ph ph-briefcase" aria-hidden="true" /></Link>}
+        {user && <Link className="icon-button notifications-link" href={'/notifications' as Route} aria-label={unreadNotifications > 0 ? t('nav.notificationsUnread', { count: unreadNotifications }) : t('nav.notifications')}><i className="icon ph ph-bell" aria-hidden="true" />{unreadNotifications > 0 && <span className="billing-inbox-badge" aria-hidden="true">{unreadNotifications > 99 ? '99+' : unreadNotifications}</span>}</Link>}
         <span className="hairline" />
         {user ? <><Link href="/profile" className="avatar black" aria-label={t('nav.profile')}>{(user.name || user.email)?.charAt(0).toUpperCase() || t('nav.profileLabel').charAt(0)}</Link><Link className="person" href="/profile"><b>{user.name || user.email?.split('@')[0] || t('nav.profileLabel')}</b><small>{user.email || t('nav.authorized')}</small></Link><form action={logout}><button className="auth-logout" type="submit">{t('nav.logout')}</button></form></> : <Link className="auth-login" href="/login">{t('nav.login')}</Link>}
         <button ref={menuButton} className="mobile-menu" type="button" onClick={() => setMobileMenuOpen((value) => !value)} aria-label={t(isMobileMenuOpen ? 'nav.closeMenu' : 'nav.openMenu')} aria-expanded={isMobileMenuOpen} aria-controls="mobile-nav"><i className={`icon ph ph-${isMobileMenuOpen ? 'x' : 'list'}`} aria-hidden="true" /></button>

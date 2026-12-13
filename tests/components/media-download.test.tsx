@@ -8,9 +8,9 @@ vi.mock('@/actions/media', () => ({ deleteMedia: vi.fn(), prepareMediaDownload: 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 it.each([
-  ['ru', 'Подготовить скачивание', 'Удалить материал', 'Удалить этот материал? Файл будет удалён после безопасной фоновой очистки.'],
-  ['en', 'Prepare download', 'Delete media', 'Delete this media item? The file will be removed by safe background cleanup.'],
-  ['kk', 'Жүктеуді дайындау', 'Материалды жою', 'Бұл материалды жоясыз ба? Файл қауіпсіз фондық тазалау арқылы өшіріледі.'],
+  ['ru', 'Скачать', 'Удалить материал', 'Удалить этот материал? Файл будет удалён после безопасной фоновой очистки.'],
+  ['en', 'Download', 'Delete media', 'Delete this media item? The file will be removed by safe background cleanup.'],
+  ['kk', 'Жүктеп алу', 'Материалды жою', 'Бұл материалды жоясыз ба? Файл қауіпсіз фондық тазалау арқылы өшіріледі.'],
 ] as const)('localizes media download and delete UI in %s', (locale, prepareLabel, deleteLabel, confirmText) => {
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   render(<LocaleProvider locale={locale}><MediaDownload id="asset" canDelete /></LocaleProvider>);

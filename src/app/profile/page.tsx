@@ -1,3 +1,4 @@
+import { pageTitle } from '@/lib/i18n/page-title';
 import { sendPasswordChangeCode, verifyPasswordChangeCode } from '@/actions/auth';
 import { EmailCodeForm } from '@/components/auth-form';
 import { ProfileForm } from '@/components/profile-form';
@@ -5,6 +6,8 @@ import { getCurrentProfile } from '@/lib/profile';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { translate } from '@/lib/i18n/messages';
+
+export const generateMetadata = pageTitle('nav.profileLabel');
 
 export default async function ProfilePage() {
   const profile = await getCurrentProfile();

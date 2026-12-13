@@ -1,7 +1,10 @@
+import { pageTitle } from '@/lib/i18n/page-title';
 import { redirect } from 'next/navigation';
 import { AcceptTeamInvitation } from '@/components/team-workspace';
 import { createClient } from '@/lib/supabase/server';
 import { getServerTranslator } from '@/lib/i18n/server';
+
+export const generateMetadata = pageTitle('meta.teamInvite');
 
 export default async function AcceptTeamInvitationPage({ searchParams }: { searchParams: Promise<{ token?: string }> }) {
   const { token = '' } = await searchParams;

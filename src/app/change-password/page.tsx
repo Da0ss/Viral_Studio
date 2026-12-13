@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { pageTitle } from '@/lib/i18n/page-title';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { changePassword } from '@/actions/auth';
@@ -8,6 +9,8 @@ import { PASSWORD_CHANGE_COOKIE, verifyPasswordChangeMarker } from '@/lib/auth/r
 import { translate } from '@/lib/i18n/messages';
 import { getCurrentProfile } from '@/lib/profile';
 import { createClient } from '@/lib/supabase/server';
+
+export const generateMetadata = pageTitle('meta.changePassword');
 
 /** Opens only after the emailed code was verified on the profile page (signed marker bound to this user and auth session). */
 async function hasVerifiedCode(userId: string): Promise<boolean> {

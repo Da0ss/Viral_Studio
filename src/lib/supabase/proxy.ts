@@ -2,15 +2,13 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getSupabasePublicConfig, hasSupabasePublicConfig } from './config';
 
-// '/' is the public landing page; robots.txt and sitemap.xml are for crawlers.
-// The offer, the privacy policy and the contacts must be readable before sign-up and payment.
-const publicPaths = new Set(['/', '/pricing', '/oferta', '/privacy', '/contacts', '/login', '/register', '/forgot-password', '/reset-password', '/unsubscribe', '/robots.txt', '/sitemap.xml']);
+// Only the app's own sections need a session. Every other path, including an unknown one, is public,
+// so a mistyped address shows the 404 page and not the sign-in form. Pages still check the user themselves.
+const protectedPrefixes = ['/admin', '/billing', '/cabinet', '/change-password', '/create', '/generations', '/media', '/notifications', '/onboarding', '/profile', '/projects', '/team'];
 
-// Google Search Console ownership file (public/google<token>.html). It must stay reachable.
-const searchConsoleFile = /^\/google[0-9a-f]{8,32}\.html$/;
-
-function isPublicPath(pathname: string) {
-  return publicPaths.has(pathname) || pathname.startsWith('/auth/') || searchConsoleFile.test(pathname);
+export function isPublicPath(pathname: string) {
+  if (pathname === '/api' || pathname.startsWith('/api/')) return false;
+  return !protectedPrefixes.some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
 // Auth answers 401/403 or session_not_found when the session was revoked or has expired.

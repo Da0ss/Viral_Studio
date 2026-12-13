@@ -1,8 +1,11 @@
+import { pageTitle } from '@/lib/i18n/page-title';
 import { updatePassword } from '@/actions/auth';
 import { AuthForm } from '@/components/auth-form';
 import { passwordFormNeedsTotp } from '@/lib/auth/password-mfa';
 import { getServerTranslator } from '@/lib/i18n/server';
 import { createClient } from '@/lib/supabase/server';
+
+export const generateMetadata = pageTitle('meta.resetPassword');
 
 async function needsTotp(): Promise<boolean> {
   try { return await passwordFormNeedsTotp(await createClient()); } catch { return false; }

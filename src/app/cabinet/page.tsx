@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import { pageTitle } from '@/lib/i18n/page-title';
 import { redirect } from 'next/navigation';
 import { createClient, getCurrentUser } from '@/lib/supabase/server';
 import { getServerTranslator } from '@/lib/i18n/server';
@@ -7,7 +7,7 @@ import { getClientStatus } from '@/lib/agency-status';
 import { CabinetListView, type CabinetState } from '@/components/client-cabinet-view';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'Cabinet', robots: { index: false, follow: false } };
+export const generateMetadata = pageTitle('nav.cabinet');
 
 const isMissingFunction = (error: { code?: string } | null) => error?.code === 'PGRST202' || error?.code === '42883';
 

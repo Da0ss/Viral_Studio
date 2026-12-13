@@ -1,9 +1,12 @@
+import { pageTitle } from '@/lib/i18n/page-title';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { getOrganizationsResult } from '@/lib/projects';
 import { TeamWorkspace } from '@/components/team-workspace';
 import { getCurrentProfile } from '@/lib/profile';
 import { translate } from '@/lib/i18n/messages';
+
+export const generateMetadata = pageTitle('nav.team');
 
 export default async function TeamPage({ searchParams }: { searchParams: Promise<{ organization?: string }> }) {
   const supabase = await createClient();
@@ -43,7 +46,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   };
 
   return <main className="page migration-page team-page">
-    <small>{t('team.organization')} · {selected.role.toUpperCase()}</small><h1>{t('team.eyebrow')}</h1>
+    <small>{t('team.organization')} · {t(`team.${selected.role}` as 'team.owner' | 'team.admin' | 'team.member').toUpperCase()}</small><h1>{t('team.eyebrow')}</h1>
     <p className="subtitle">{t('team.subtitle')}</p>
     {organizations.length > 1 && <nav className="team-org-switcher" aria-label={t('team.organizations')}>{organizations.map((organization) => <a key={organization.id} aria-current={organization.id === selected.id ? 'page' : undefined} href={`/team?organization=${organization.id}`}>{organization.name}</a>)}</nav>}
     <TeamWorkspace currentUserId={user.id} organizationId={selected.id} organizationRole={selected.role} canViewOrganizationTeam={managers} canManageOrganizationTeam={selected.role === 'owner'} projects={projectResult.data ?? []} manageableProjects={manageableProjects} roster={rosterResult.data ?? []} loadErrors={loadErrors} invitations={(inviteResult.data ?? []).map((invite) => ({ ...invite, projectName: invite.project_id ? projectNames.get(invite.project_id) ?? t('team.project') : null }))} />

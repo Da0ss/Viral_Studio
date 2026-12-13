@@ -1,3 +1,4 @@
+import { pageTitle } from '@/lib/i18n/page-title';
 import { redirect } from 'next/navigation';
 import { getOrganizations } from '@/lib/projects';
 import { createClient, getCurrentUser } from '@/lib/supabase/server';
@@ -8,6 +9,8 @@ import { videoModels } from '@/lib/video-models';
 import { getRecentGenerations } from '@/lib/generations';
 import { parseStarterNiche } from '@/lib/onboarding';
 import { isUuid } from '@/lib/uuid';
+
+export const generateMetadata = pageTitle('meta.create');
 
 export interface CreateProject { id: string; name: string }
 

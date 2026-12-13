@@ -1,5 +1,5 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
+import { pageTitle } from '@/lib/i18n/page-title';
 import { notFound, redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -11,7 +11,7 @@ import { BillingReplyForm } from '@/components/billing-reply-form';
 import { isUuid } from '@/lib/uuid';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { robots: { index: false, follow: false } };
+export const generateMetadata = pageTitle('meta.billingRequest');
 
 interface UserMessage { id: string; author: 'user' | 'operator'; body: string; has_attachment: boolean; attachment_mime: string | null; created_at: string; attachment_purged?: boolean }
 

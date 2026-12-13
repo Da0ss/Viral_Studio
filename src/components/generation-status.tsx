@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { cancelGeneration } from '@/actions/generation';
 import { useI18n } from '@/components/locale-provider';
@@ -60,7 +61,8 @@ export function GenerationStatus({ jobId, status, dispatchState, canCancel }: {
     <p><strong>{label}</strong></p>
     {connectionError && isActive && <p role="alert">{t('generation.error')}</p>}
     {uncertain && <div role="alert"><p>{t('generation.uncertainNotice')}</p><p>{t('generation.uncertainHelp')}</p><p><Link href="/generations?status=uncertain">{t('generation.history')}</Link></p></div>}
-    {status === 'failed' && <p role="alert">{t('generation.status.unknownError')}</p>}
+    {status === 'failed' && <div role="alert" className="generation-status__failed"><p>{t('generation.status.unknownError')}</p>
+      {canCancel && <Link className="cta" href={`/create?from=${jobId}` as Route}><span>{t('generation.tryAgain')}</span><i className="icon ph ph-arrow-right" aria-hidden="true" /></Link>}</div>}
     {status === 'running' && !uncertain && <p>{t('generation.runningNotice')}</p>}
     {canCancel && isActive && !uncertain && <form action={action}>
       <input type="hidden" name="jobId" value={jobId} />

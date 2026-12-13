@@ -1,6 +1,6 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
+import { pageTitle } from '@/lib/i18n/page-title';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -8,7 +8,7 @@ import { getServerTranslator } from '@/lib/i18n/server';
 import { requestStatusKey, type UserRequestRow } from '@/lib/billing-request-status';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { robots: { index: false, follow: false } };
+export const generateMetadata = pageTitle('meta.billingRequests');
 
 /** The signed-in user's Kaspi requests (last 20) with status and unread replies. */
 export default async function MyBillingRequestsPage() {
