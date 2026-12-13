@@ -54,16 +54,35 @@ it('code form shows the code input only after the code is sent', async () => {
   expect(verifyCode).toHaveBeenCalledTimes(1);
 });
 
-it('forgot-password code form keeps the email field and sends it with the code', async () => {
+it('forgot-password opens the code dialog over the page and sends the email with the code', async () => {
   const sendCode = vi.fn(async (): Promise<AuthState> => ({ success: 'msg.auth.resetSent' }));
-  const verifyCode = vi.fn(async (_state: AuthState, formData: FormData): Promise<AuthState> => ({ error: formData.get('email') === 'user@example.invalid' && formData.get('code') === '123456' ? 'msg.auth.codeInvalid' : 'msg.auth.invalidEmail' }));
-  render(<LocaleProvider locale="en"><EmailCodeForm withEmail sendCode={sendCode} verifyCode={verifyCode} /></LocaleProvider>);
+  const verifyCode = vi.fn(async (): Promise<AuthState> => ({ error: 'msg.auth.codeInvalid' }));
+  render(<LocaleProvider locale="ru"><EmailCodeForm withEmail sendCode={sendCode} verifyCode={verifyCode} /></LocaleProvider>);
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'user@example.invalid' } });
+  fireEvent.submit(screen.getByRole('button', { name: 'Отправить код' }).closest('form')!);
+  const dialog = await screen.findByRole('dialog', { name: 'Введите код' });
+  expect(dialog.textContent).toContain('Введите код из письма на user@example.invalid');
+  expect(screen.getByRole('status').textContent).toBe('Если аккаунт существует, мы отправили код на почту.');
+  expect((screen.getByRole('button', { name: /Отправить ещё раз через \d+ с/ }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('user@example.invalid');
+  fireEvent.change(screen.getByLabelText('Код из письма'), { target: { value: '123456' } });
+  fireEvent.submit(screen.getByRole('button', { name: 'Подтвердить код' }).closest('form')!);
+  expect((await screen.findByRole('alert')).textContent).toBe('Код неверен или истёк. Запросите новый.');
+  const sent = (verifyCode.mock.calls[0] as unknown as [AuthState, FormData])[1];
+  expect([sent.get('email'), sent.get('code')]).toEqual(['user@example.invalid', '123456']);
+  fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Ввести код из письма' }));
+  expect(screen.getByRole('dialog', { name: 'Введите код' })).toBeTruthy();
+});
+
+it('forgot-password shows a send error on the page and opens no dialog', async () => {
+  const sendCode = async (): Promise<AuthState> => ({ error: 'msg.auth.invalidEmail' });
+  const noop = async (): Promise<AuthState> => ({});
+  render(<LocaleProvider locale="en"><EmailCodeForm withEmail sendCode={sendCode} verifyCode={noop} /></LocaleProvider>);
   fireEvent.submit(screen.getByRole('button', { name: 'Send code' }).closest('form')!);
-  fireEvent.change(await screen.findByLabelText('Emailed code'), { target: { value: '123456' } });
-  expect((sendCode.mock.calls[0] as unknown as [AuthState, FormData])[1].get('email')).toBe('user@example.invalid');
-  fireEvent.submit(screen.getByRole('button', { name: 'Verify code' }).closest('form')!);
-  expect((await screen.findByRole('alert')).textContent).toBe('The code is wrong or expired. Request a new one.');
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it.each(['reset', 'change'] as const)('%s mode shows the authenticator code field only when required', (mode) => {
