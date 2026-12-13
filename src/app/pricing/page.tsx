@@ -73,12 +73,14 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
         return <article key={plan.id} className={`plan plan-${plan.id}${isCurrent ? ' plan-is-current' : ''}`}>
           <h2>{t(`pricing.plan.${plan.id}`)}</h2>
           <p className="plan-for">{t(`pricing.plan.${plan.id}.text`)}</p>
-          <p className="plan-price"><b>${plan.priceUsd}</b> <span>{t('pricing.perMonth')}</span></p>
+          {/* Tenge first: Kaspi is the main way to pay. The card price in dollars is a second line, only while card payment is on. */}
+          <p className="plan-price"><b>{kzt(plan.priceKzt)} ₸</b> <span>{t('pricing.perMonth')}</span></p>
           {/* An empty line on the free card keeps every card's divider and list at the same height. */}
-          {plan.priceKzt > 0 ? <p className="plan-kzt">{t('pricing.kzt', { amount: kzt(plan.priceKzt) })}</p> : <p className="plan-kzt" aria-hidden="true">&nbsp;</p>}
+          {plan.priceKzt > 0 ? <p className="plan-kzt">{card ? t('pricing.orCard', { amount: plan.priceUsd }) : t('pricing.viaKaspiOnly')}</p> : <p className="plan-kzt" aria-hidden="true">&nbsp;</p>}
           <ul>
             <li>{t(plan.id === 'free' ? 'pricing.freeLimit' : 'pricing.videoLimit', { count: plan.generationLimit })}</li>
-            <li>{t(plan.id === 'free' ? 'pricing.feature.freeModel' : 'pricing.feature.models')}</li>
+            {plan.id === 'free' ? <li>{t('pricing.feature.freeModel')}</li>
+              : <li>{t('pricing.feature.premium', { count: plan.modelLimits.seedance })}</li>}
           </ul>
           <div className="plan-action">
             {isCurrent ? <p className="plan-badge">{t('pricing.current')}</p>

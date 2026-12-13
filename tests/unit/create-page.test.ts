@@ -118,32 +118,40 @@ it('shows the no-project message instead of the form when there is no writable p
 
 it('offers only priced models', () => {
   render(createElement(CreateVideoPage, { projects }));
-  expect(screen.getByRole('option', { name: /Kling Test/ })).toBeTruthy();
-  expect(screen.getByRole('option', { name: /Seedance Test/ })).toBeTruthy();
+  expect(screen.getByRole('option', { name: /Standard/ })).toBeTruthy();
+  expect(screen.getByRole('option', { name: /Premium with sound/ })).toBeTruthy();
   expect(screen.queryByRole('option', { name: /Unpriced Test/ })).toBeNull();
+  // Clients see a quality, never a provider's name or a dollar price.
+  for (const option of screen.getAllByRole('option')) expect(option.textContent).not.toMatch(/\$|Kling|Seedance/);
 });
 
 it('locks the models that are not on the plan and starts on an allowed one', () => {
   const plan = { generationsLeft: 1, generationLimit: 1, usedPercent: 0, free: true, allowedModels: ['seedance'] as const };
   render(createElement(CreateVideoPage, { projects, plan }));
-  const kling = screen.getByRole('option', { name: /Kling Test/ }) as HTMLOptionElement;
+  const kling = screen.getByRole('option', { name: /Standard/ }) as HTMLOptionElement;
   expect(kling.disabled).toBe(true);
-  expect(kling.textContent).toBe(dictionaries.en['generation.modelPaid'].replace('{name}', 'Kling Test'));
-  const seedance = screen.getByRole('option', { name: /Seedance Test/ }) as HTMLOptionElement;
+  expect(kling.textContent).toBe(dictionaries.en['generation.modelPaid'].replace('{name}', dictionaries.en['generation.quality.kling']));
+  const seedance = screen.getByRole('option', { name: /Premium with sound/ }) as HTMLOptionElement;
   expect(seedance.disabled).toBe(false);
   expect(seedance.selected).toBe(true);
   expect(screen.getByText(dictionaries.en['generation.freeModelHint'], { exact: false })).toBeTruthy();
 });
 
+it('tells Pro and Studio users how many Premium videos they get', () => {
+  render(createElement(CreateVideoPage, { projects, plan: { generationsLeft: 5, generationLimit: 5, usedPercent: 0, allowedModels: ['kling', 'seedance'] as const, premiumLimit: 2 } }));
+  expect(screen.getByText(dictionaries.en['generation.premiumHint'].replace('{count}', '2'))).toBeTruthy();
+  expect(screen.queryByText(dictionaries.en['generation.freeModelHint'], { exact: false })).toBeNull();
+});
+
 it('shows no plan hint when every model is on the plan', () => {
   render(createElement(CreateVideoPage, { projects, plan: { generationsLeft: 5, generationLimit: 5, usedPercent: 0, allowedModels: ['kling', 'seedance'] as const } }));
-  expect((screen.getByRole('option', { name: /Seedance Test/ }) as HTMLOptionElement).disabled).toBe(false);
+  expect((screen.getByRole('option', { name: /Premium with sound/ }) as HTMLOptionElement).disabled).toBe(false);
   expect(screen.queryByText(dictionaries.en['generation.freeModelHint'], { exact: false })).toBeNull();
 });
 
 it('tells Free users how many videos of each model they get', () => {
   render(createElement(CreateVideoPage, { projects, plan: { generationsLeft: 3, generationLimit: 3, usedPercent: 0, free: true, allowedModels: ['kling', 'seedance'] as const } }));
-  expect((screen.getByRole('option', { name: /Seedance Test/ }) as HTMLOptionElement).disabled).toBe(false);
+  expect((screen.getByRole('option', { name: /Premium with sound/ }) as HTMLOptionElement).disabled).toBe(false);
   expect(screen.getByText(dictionaries.en['generation.freeModelHint'], { exact: false })).toBeTruthy();
 });
 

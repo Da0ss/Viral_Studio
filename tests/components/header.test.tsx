@@ -67,3 +67,14 @@ it('shows the generation history link to signed-in users', () => {
   expect(links.length).toBeGreaterThan(0);
   expect(links.every(link => link.getAttribute('href') === '/generations')).toBe(true);
 });
+
+it('shows guests only the public pricing link, not the app pages that lead to sign-in', () => {
+  render(<LocaleProvider locale="en"><Header user={null} /></LocaleProvider>);
+  for (const name of ['Create', 'Projects', 'Team', 'Media library']) expect(screen.queryByRole('link', { name })).toBeNull();
+  expect(screen.getAllByRole('link', { name: 'Pricing' }).every(link => link.getAttribute('href') === '/pricing')).toBe(true);
+});
+
+it('shows the app pages to signed-in users', () => {
+  render(<LocaleProvider locale="en"><Header user={{ email: 'a@example.test' }} /></LocaleProvider>);
+  for (const name of ['Create', 'Projects', 'Team', 'Media library', 'Pricing']) expect(screen.getAllByRole('link', { name }).length).toBeGreaterThan(0);
+});

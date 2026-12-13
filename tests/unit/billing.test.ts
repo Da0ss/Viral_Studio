@@ -56,10 +56,24 @@ describe('plan catalogue', () => {
     expect(limits.seedance + limits.kling).toBe(free.generationLimit);
     expect(modelLimitOnPlan('free', 'seedance')).toBe(1);
     expect(modelLimitOnPlan('free', 'kling')).toBe(2);
-    expect(modelLimitOnPlan('pro', 'seedance')).toBeNull();
+    expect(modelLimitOnPlan('pro', 'kling')).toBeNull();
     expect(isModelOnPlan('free', 1.6)).toBe(true);
     expect(isModelOnPlan('pro', 1.6)).toBe(true);
     expect(isModelOnPlan('studio', 1.6)).toBe(true);
+  });
+  it('limits Seedance on Pro and Studio so that every promised video fits the unchanged budget', () => {
+    const sql = readFileSync('supabase/migrations/20261213190000_paid_plan_premium_limits.sql', 'utf8');
+    for (const id of ['pro', 'studio'] as const) {
+      const plan = billingPlans.find(item => item.id === id)!;
+      const row = new RegExp(`\\('${id}', 'seedance', (\\d+)\\)`).exec(sql);
+      expect(Number(row?.[1])).toBe(plan.modelLimits.seedance);
+      expect(modelLimitOnPlan(id, 'seedance')).toBe(plan.modelLimits.seedance);
+      // The dearest month: every Seedance video allowed, the rest on Kling.
+      const seedance = plan.modelLimits.seedance;
+      expect(1.6 * seedance + 0.7 * (plan.generationLimit - seedance)).toBeLessThanOrEqual(plan.budgetUsd);
+    }
+    expect(billingPlans.find(item => item.id === 'pro')!.budgetUsd).toBe(7);
+    expect(billingPlans.find(item => item.id === 'studio')!.budgetUsd).toBe(14);
   });
   it('gives 3 free generations and accepts only paid plan ids for checkout', () => {
     expect(billingPlans.find(plan => plan.id === 'free')?.generationLimit).toBe(3);
