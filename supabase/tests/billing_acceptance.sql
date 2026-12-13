@@ -22,6 +22,10 @@ do $$ begin
     or not exists(select 1 from private.billing_plans where plan='pro' and monthly_budget_micro_usd=7000000 and monthly_generation_limit=5 and price_usd_cents=1000)
     or not exists(select 1 from private.billing_plans where plan='studio' and monthly_budget_micro_usd=14000000 and monthly_generation_limit=10 and price_usd_cents=2000)
     then raise exception 'Plan seeds wrong'; end if;
+  -- 20261213170000: Free caps the price of one video so three videos fit $1; paid plans have no cap.
+  if not exists(select 1 from private.billing_plans where plan='free' and max_model_cost_micro_usd=333333)
+    or exists(select 1 from private.billing_plans where plan in ('pro','studio') and max_model_cost_micro_usd is not null)
+    then raise exception 'Plan model caps wrong'; end if;
 end $$;
 
 -- Clients cannot touch the tables or operator functions directly.
@@ -40,6 +44,13 @@ do $$ declare msg text; status record; begin
   select * into status from public.get_my_billing_status();
   if status.plan <> 'free' or status.source <> 'free' or status.generations_used <> 0 or status.generation_limit <> 3 or status.budget_micro_usd <> 1000000 then
     raise exception 'Fresh Free status wrong: %', status; end if;
+  -- A model above the Free price per video is refused and does not use a Free video.
+  begin perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-0000000000f1','Billing free expensive model','minimax');
+  exception when raise_exception then msg := sqlerrm; end;
+  if msg is distinct from 'Plan model unavailable' then raise exception 'Free accepted an expensive model: %', msg; end if;
+  msg := null;
+  select * into status from public.get_my_billing_status();
+  if status.generations_used <> 0 or status.used_micro_usd <> 0 then raise exception 'Refused model counted on Free: %', status; end if;
   perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000001','Billing free prompt one','ltx');
   perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000002','Billing free prompt two','ltx');
   perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000003','Billing free prompt three','ltx');

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ admin: vi.fn(), rpc: vi.fn() }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.admin }));
 
-import { billingPlans, isPaidPlan } from '@/lib/billing-plans';
+import { billingPlans, isModelOnPlan, isPaidPlan } from '@/lib/billing-plans';
 import { isBillingAdmin, getKaspiPayUrl } from '@/lib/billing';
 import { safeError } from '@/lib/generation-errors';
 import { createCheckoutSession, subscriptionToApplyArgs, verifyStripeSignature, type StripeSubscription } from '@/lib/stripe';
@@ -38,6 +38,19 @@ describe('plan catalogue', () => {
       expect(Number(row![3])).toBe(plan.priceUsd * 100);
       expect(Number(row![4])).toBe(plan.priceKzt);
     }
+  });
+  it('caps the price of one Free video so that three videos fit the Free budget', () => {
+    const sql = readFileSync('supabase/migrations/20261213170000_free_plan_low_cost_models.sql', 'utf8');
+    const cap = /set max_model_cost_micro_usd = (\d+),[^;]*where plan = 'free'/.exec(sql);
+    expect(cap).not.toBeNull();
+    const free = billingPlans.find(plan => plan.id === 'free')!;
+    expect(free.maxModelCostUsd).toBe(Number(cap![1]) / 1_000_000);
+    expect(Number(free.maxModelCostUsd) * free.generationLimit).toBeLessThanOrEqual(free.budgetUsd);
+    expect(isModelOnPlan('free', 0.05)).toBe(true);
+    expect(isModelOnPlan('free', 0.5)).toBe(false);
+    expect(isModelOnPlan('free', 1.6)).toBe(false);
+    expect(isModelOnPlan('pro', 1.6)).toBe(true);
+    expect(isModelOnPlan('studio', 1.6)).toBe(true);
   });
   it('gives 3 free generations and accepts only paid plan ids for checkout', () => {
     expect(billingPlans.find(plan => plan.id === 'free')?.generationLimit).toBe(3);

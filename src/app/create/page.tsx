@@ -3,6 +3,8 @@ import { getOrganizations } from '@/lib/projects';
 import { createClient, getCurrentUser } from '@/lib/supabase/server';
 import CreateVideoPage from '@/components/create-video-page';
 import { getBillingStatus } from '@/lib/billing';
+import { isModelOnPlan } from '@/lib/billing-plans';
+import { videoModels } from '@/lib/video-models';
 import { getRecentGenerations } from '@/lib/generations';
 import { parseStarterNiche } from '@/lib/onboarding';
 import { isUuid } from '@/lib/uuid';
@@ -58,6 +60,8 @@ export default async function CreatePage({ searchParams }: { searchParams: Promi
     free: billing.plan === 'free',
     // Shown only if a plan has no video count: the dollar budget is internal.
     usedPercent: Math.min(100, Math.round((billing.usedMicroUsd / Math.max(1, billing.budgetMicroUsd)) * 100)),
+    // Models above the plan's price per video are shown but cannot be picked (Free: LTX only).
+    allowedModels: videoModels.filter(model => isModelOnPlan(billing.plan, model.costUsd)).map(model => model.id),
   } : null;
   return <CreateVideoPage projects={projects} plan={plan} recent={recent} starter={starter} reusePrompt={reusePrompt} firstVideo={firstVideo} />;
 }

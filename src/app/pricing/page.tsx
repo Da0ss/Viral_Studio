@@ -78,7 +78,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
           {plan.priceKzt > 0 ? <p className="plan-kzt">{t('pricing.kzt', { amount: kzt(plan.priceKzt) })}</p> : <p className="plan-kzt" aria-hidden="true">&nbsp;</p>}
           <ul>
             <li>{t(plan.id === 'free' ? 'pricing.freeLimit' : 'pricing.videoLimit', { count: plan.generationLimit })}</li>
-            {plan.id !== 'free' && <li>{t('pricing.feature.models')}</li>}
+            <li>{t(plan.id === 'free' ? 'pricing.feature.freeModel' : 'pricing.feature.models')}</li>
           </ul>
           <div className="plan-action">
             {isCurrent ? <p className="plan-badge">{t('pricing.current')}</p>
