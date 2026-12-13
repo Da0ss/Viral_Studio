@@ -26,6 +26,9 @@ do $$ begin
   if not exists(select 1 from private.billing_plans where plan='free' and max_model_cost_micro_usd=1000000)
     or exists(select 1 from private.billing_plans where plan in ('pro','studio') and max_model_cost_micro_usd is not null)
     then raise exception 'Plan model caps wrong'; end if;
+  -- 20261213180000: LTX and MiniMax are retired, only Kling and Seedance stay enabled.
+  if exists(select 1 from private.generation_models where enabled and model_key not in ('kling','seedance'))
+    then raise exception 'Retired models still enabled'; end if;
 end $$;
 
 -- Clients cannot touch the tables or operator functions directly.
@@ -41,9 +44,6 @@ end $$;
 
 -- Free: one generation per month on Kling; retired and expensive models are refused; status reflects usage.
 do $$ declare msg text; status record; begin
-  -- 20261213180000: LTX and MiniMax are retired, only Kling and Seedance stay enabled.
-  if exists(select 1 from private.generation_models where enabled and model_key not in ('kling','seedance'))
-    then raise exception 'Retired models still enabled'; end if;
   select * into status from public.get_my_billing_status();
   if status.plan <> 'free' or status.source <> 'free' or status.generations_used <> 0 or status.generation_limit <> 1 or status.budget_micro_usd <> 1000000 then
     raise exception 'Fresh Free status wrong: %', status; end if;
