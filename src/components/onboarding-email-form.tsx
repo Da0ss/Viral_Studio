@@ -12,7 +12,7 @@ export function OnboardingEmailForm({ count, enabled }: { count: number; enabled
       <input type="checkbox" name="confirm" value="yes" required disabled={!enabled || pending} />
       {' '}{t('admin.onboarding.confirm')}
     </label>
-    <button type="submit" disabled={!enabled || pending}>{pending ? t('admin.onboarding.sending') : t('admin.onboarding.send', { count })}</button>
+    <button className="cta" type="submit" disabled={!enabled || pending}>{pending ? t('admin.onboarding.sending') : t('admin.onboarding.send', { count })}</button>
     {state.sent !== undefined && <p role="status">{t('admin.onboarding.sent', { sent: state.sent, failed: state.failed ?? 0 })}</p>}
     {state.error && <p className="auth-message error" role="alert">{tm(state.error)}</p>}
   </form>;

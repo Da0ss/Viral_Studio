@@ -26,7 +26,7 @@ export default async function GenerationsPage({ searchParams }: { searchParams: 
       <button className="ghost-button">{t('common.apply')}</button>
     </form>
     {result.error ? <p role="alert">{translateMessage(locale, result.error)}</p> : <>
-      {!result.items.length && <p>{filtered ? t('generation.emptyFiltered') : t('generation.empty')} <Link href="/create">{t('generation.submit')}</Link></p>}
+      {!result.items.length && <div className="empty-action"><p>{filtered ? t('generation.emptyFiltered') : t('generation.empty')}</p><Link className="cta" href="/create"><span>{t('generation.submit')}</span><i className="icon ph ph-arrow-right" aria-hidden="true" /></Link></div>}
       <div className="notifications-list">{result.items.map(item => <article key={item.id} className={`notification-card generation-item generation-item--${item.dispatch_state === 'uncertain' ? 'uncertain' : item.status}`}>
         <small><span className="generation-item__status">{t(statusKey(item))}</span> · {item.projectName ?? t('generation.project')} · <time dateTime={item.created_at}>{date.format(new Date(item.created_at))}</time></small>
         <h2>{item.prompt ? (item.prompt.length > 140 ? `${item.prompt.slice(0, 140)}…` : item.prompt) : t('generation.noPrompt')}</h2>

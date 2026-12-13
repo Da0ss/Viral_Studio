@@ -1,0 +1,73 @@
+/*
+  Button system. Loaded after globals.css, so these rules win over older one-off styles.
+  Three kinds of button, as in the Figma file «PopLab — текущий дизайн»:
+  - .cta: the main action on a screen. Red, white text, radius 5px.
+  - .ghost-button: a second action. Outline, 44px tall at least.
+  - .text-button: a quiet action. Underlined text.
+  Colours meet WCAG 2.1 AA: white on --cta-bg is 5.2:1, the outline on paper is 18:1.
+*/
+:root {
+  --cta-bg: #d90d0d;
+  --cta-bg-hover: #b30a0e;
+  --cta-shadow: rgba(217, 13, 13, .2);
+  --danger: #c8070c;
+  --button-radius: 5px;
+  --button-min-height: 44px;
+}
+
+/* Main action. The brand red #f20a10 gives white text only 4.35:1, so the button uses a darker red. */
+.cta { background: var(--cta-bg); }
+.cta:hover { background: var(--cta-bg); box-shadow: 0 10px 28px var(--cta-shadow); }
+.cta::before { background: var(--cta-bg-hover); }
+.cta:disabled, .cta[aria-disabled='true'] { opacity: .46; cursor: not-allowed; box-shadow: none; transform: none; }
+.cta:disabled::before, .cta[aria-disabled='true']::before { display: none; }
+a.cta { text-decoration: none; }
+
+/* One-off main buttons now look like the main action. Their size stays, so layouts do not move. */
+.kaspi-receipt__submit, .media-upload-submit, .avatar-upload__save, .project-chat__unread {
+  min-height: var(--button-min-height); border: 0; border-radius: var(--button-radius);
+  background: var(--cta-bg); color: #fff; font-weight: 700; transition: background .15s ease;
+}
+.kaspi-receipt__submit:hover, .media-upload-submit:hover, .avatar-upload__save:hover, .project-chat__unread:hover { background: var(--cta-bg-hover); }
+.kaspi-receipt__submit:disabled, .media-upload-submit:disabled, .avatar-upload__save:disabled { opacity: .46; cursor: not-allowed; }
+
+/* Second action. One outline colour and one minimum height everywhere. */
+.ghost-button { min-height: var(--button-min-height); border-color: var(--ink); transition: background .15s ease, color .15s ease; }
+.ghost-button:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
+.ghost-button:disabled { opacity: .46; cursor: not-allowed; }
+.project-chat__header .ghost-button,
+.create-studio__card-actions .ghost-button,
+.billing-notice .ghost-button,
+.agency-inline-form .ghost-button,
+.agency-item-actions .ghost-button { min-height: var(--button-min-height); }
+
+/* Quiet action. */
+.text-button { transition: color .15s ease; }
+.text-button:hover:not(:disabled) { color: var(--cta-bg); }
+.text-button:disabled { opacity: .46; cursor: not-allowed; }
+.text-button.danger, .text-button.agency-delete { color: var(--danger); }
+.text-button.danger:hover:not(:disabled), .text-button.agency-delete:hover:not(:disabled) { color: var(--ink); }
+
+/* A row of actions under a message: retry, go home, start again. */
+.page-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 30px; }
+.page-actions .cta, .page-actions .ghost-button { margin: 0; text-decoration: none; }
+.page-actions .ghost-button { min-height: 61px; padding: 0 24px; }
+.migration-page .page-actions .cta { margin-top: 0; }
+.page-actions--compact .cta { min-width: 0; }
+.page-actions--compact .ghost-button { min-height: var(--button-min-height); }
+
+/* Empty state with one clear way forward. */
+.empty-action { display: grid; justify-items: start; gap: 14px; padding: 32px 0; border-top: 1px solid var(--line); }
+.empty-action p { margin: 0; color: var(--muted); }
+
+/* The download link after the file is ready is a real button, not a small text link. */
+.media-download__link { display: inline-flex; align-items: center; justify-content: center; min-height: var(--button-min-height); padding: 0 18px; margin-right: 10px; border-radius: var(--button-radius); background: var(--cta-bg); color: #fff; font-weight: 700; text-decoration: none; }
+.media-download__link:hover { background: var(--cta-bg-hover); }
+
+/* Guest sign-up link in the mobile menu. */
+.mobile-nav .mobile-register { font-weight: 700; color: var(--cta-bg); }
+
+@media (max-width: 700px) {
+  .page-actions { display: grid; }
+  .page-actions .ghost-button { min-height: 55px; }
+}

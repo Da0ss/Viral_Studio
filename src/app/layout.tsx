@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import '../styles/globals.css';
+import '../styles/buttons.css';
 import { Header } from '@/components/header';
 import { SiteFooter } from '@/components/site-footer';
 import { getCurrentProfile } from '@/lib/profile';

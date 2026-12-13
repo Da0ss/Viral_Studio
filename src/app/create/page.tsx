@@ -5,6 +5,7 @@ import CreateVideoPage from '@/components/create-video-page';
 import { getBillingStatus } from '@/lib/billing';
 import { getRecentGenerations } from '@/lib/generations';
 import { parseStarterNiche } from '@/lib/onboarding';
+import { isUuid } from '@/lib/uuid';
 
 export interface CreateProject { id: string; name: string }
 
@@ -24,7 +25,22 @@ async function getGenerationProjects(): Promise<CreateProject[]> {
   });
 }
 
-export default async function CreatePage({ searchParams }: { searchParams: Promise<{ start?: string | string[] }> }) {
+// «Создать похожий ролик» on a generation page opens /create?from=<job id>.
+// Row-level security returns the job only to members of its project; anything else gives no prompt.
+async function getReusePrompt(from: string | string[] | undefined): Promise<string | undefined> {
+  if (typeof from !== 'string' || !isUuid(from)) return undefined;
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.from('generation_jobs').select('input').eq('id', from).maybeSingle();
+    if (error || !data) return undefined;
+    const input = data.input && typeof data.input === 'object' ? data.input as { prompt?: unknown } : {};
+    return typeof input.prompt === 'string' && input.prompt.trim() ? input.prompt : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export default async function CreatePage({ searchParams }: { searchParams: Promise<{ start?: string | string[]; from?: string | string[] }> }) {
   // A signed-out user has no organizations either; send them to sign in, not to onboarding.
   if (!await getCurrentUser()) redirect('/login?next=%2Fcreate');
   if (!(await getOrganizations()).length) redirect('/onboarding');
@@ -32,6 +48,7 @@ export default async function CreatePage({ searchParams }: { searchParams: Promi
   // No project to generate in yet: the onboarding question creates "My studio" and comes back here.
   if (!projects.length) redirect('/onboarding');
   const starter = parseStarterNiche(params.start) ?? undefined;
+  const reusePrompt = await getReusePrompt(params.from);
   // The free plan covers the first video; say so until the user has made one.
   const firstVideo = billing?.plan === 'free' && billing.generationsUsed === 0 && recent.length === 0;
   const plan = billing ? {
@@ -42,5 +59,5 @@ export default async function CreatePage({ searchParams }: { searchParams: Promi
     // Shown only if a plan has no video count: the dollar budget is internal.
     usedPercent: Math.min(100, Math.round((billing.usedMicroUsd / Math.max(1, billing.budgetMicroUsd)) * 100)),
   } : null;
-  return <CreateVideoPage projects={projects} plan={plan} recent={recent} starter={starter} firstVideo={firstVideo} />;
+  return <CreateVideoPage projects={projects} plan={plan} recent={recent} starter={starter} reusePrompt={reusePrompt} firstVideo={firstVideo} />;
 }

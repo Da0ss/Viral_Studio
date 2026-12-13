@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { getServerTranslator } from '@/lib/i18n/server';
 import { UnsubscribeForm } from '@/components/unsubscribe-form';
 
@@ -17,6 +18,9 @@ export default async function UnsubscribePage({ searchParams }: { searchParams: 
     {userId && token ? <>
       <p className="subtitle">{t('unsubscribe.text')}</p>
       <UnsubscribeForm userId={userId} token={token} />
-    </> : <p className="auth-message error" role="alert">{t('unsubscribe.invalid')}</p>}
+    </> : <>
+      <p className="auth-message error" role="alert">{t('unsubscribe.invalid')}</p>
+      <div className="page-actions"><Link className="cta" href="/"><span>{t('common.home')}</span><i className="icon ph ph-arrow-right" aria-hidden="true" /></Link></div>
+    </>}
   </section></main>;
 }

@@ -18,7 +18,8 @@ const dealId = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 it('shows the request form in the cabinet when there is no open request', () => {
   render(<LocaleProvider locale="ru"><CabinetListView t={t} locale="ru" state="ok" deals={[]} notice={null} status={{ hasCabinet: false, request: null }} /></LocaleProvider>);
   expect(screen.getByRole('heading', { name: t('package.request.title') })).toBeTruthy();
-  expect(screen.getByRole('button', { name: t('package.request.submit') })).toBeTruthy();
+  // The order is the main action of the cabinet, so it is the red main button.
+  expect(screen.getByRole('button', { name: t('package.request.submit') }).className).toBe('cta');
   expect(document.getElementById('start-request')).not.toBeNull();
 });
 
