@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getSupabasePublicConfig, hasSupabasePublicConfig } from './config';
+import { MFA_NONE_COOKIE, MFA_PATH, createMfaNoneMarker, hasVerifiedTotp, mfaNoneCookieOptions, verifyMfaNoneMarker } from '@/lib/auth/mfa-gate';
 
 // Only the app's own sections need a session. Every other path, including an unknown one, is public,
 // so a mistyped address shows the 404 page and not the sign-in form. Pages still check the user themselves.
@@ -29,6 +30,27 @@ function redirectWithSession(url: URL, response: NextResponse) {
     if (value) redirect.headers.set(key, value);
   }
   return redirect;
+}
+
+// The admin's own code page keeps its flow: it asks for the code itself.
+const mfaExemptPaths = ['/admin/mfa'];
+
+/** A signed-in account with an authenticator app still owes the code: pages go to the code page, the API answers 401. */
+function codeRequired(request: NextRequest, response: NextResponse, unavailable = false) {
+  const pathname = request.nextUrl.pathname;
+  if (pathname.startsWith('/api/')) {
+    const denied = NextResponse.json(
+      { error: unavailable ? 'msg.common.serviceUnavailable' : 'msg.auth.mfaRequired' },
+      { status: unavailable ? 503 : 401, headers: { 'Cache-Control': 'no-store' } },
+    );
+    response.cookies.getAll().forEach(cookie => denied.cookies.set(cookie));
+    return denied;
+  }
+  const codeUrl = request.nextUrl.clone();
+  codeUrl.pathname = MFA_PATH;
+  codeUrl.search = '';
+  codeUrl.searchParams.set('next', `${pathname}${request.nextUrl.search}`);
+  return redirectWithSession(codeUrl, response);
 }
 
 export async function updateSession(request: NextRequest) {
@@ -96,6 +118,26 @@ export async function updateSession(request: NextRequest) {
     const appUrl = request.nextUrl.clone();
     appUrl.pathname = '/create';
     return redirectWithSession(appUrl, response);
+  }
+
+  // Two-factor sign-in: a session signed in with the password only (aal1) may not open the app
+  // while the account has a verified authenticator app. The JWT does not say whether a factor exists,
+  // so ask the Auth server, and remember a "no factor" answer for this session in a signed cookie.
+  const claims = data?.claims;
+  if (user && claims?.aal !== 'aal2' && !isPublicPath(pathname) && !mfaExemptPaths.includes(pathname)) {
+    const sessionId = typeof claims?.session_id === 'string' ? claims.session_id : undefined;
+    if (!verifyMfaNoneMarker(request.cookies.get(MFA_NONE_COOKIE)?.value, user, sessionId)) {
+      const { data: confirmed, error } = await supabase.auth.getUser();
+      if (confirmed.user) {
+        if (hasVerifiedTotp(confirmed.user)) return codeRequired(request, response);
+        const marker = sessionId ? createMfaNoneMarker(user, sessionId) : null;
+        if (marker) response.cookies.set(MFA_NONE_COOKIE, marker, mfaNoneCookieOptions);
+      } else if (!isMissingSession(error)) {
+        // Auth could not answer: fail closed. The code page explains and lets the user retry.
+        return codeRequired(request, response, true);
+      }
+      // A session that no longer exists: the page itself sends the user to sign in.
+    }
   }
 
   return response;

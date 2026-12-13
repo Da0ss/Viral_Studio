@@ -12,6 +12,7 @@ import { PASSWORD_CHANGE_COOKIE, PASSWORD_CHANGE_MAX_AGE_SECONDS, PASSWORD_CHANG
 import type { AuthState } from '@/lib/auth/types';
 import { totpFactorRequiredForPasswordChange } from '@/lib/auth/password-mfa';
 import { queueAnalyticsEvent } from '@/lib/analytics-cookie';
+import { MFA_NONE_COOKIE, MFA_PATH, createMfaNoneMarker, hasVerifiedTotp, mfaNoneCookieOptions } from '@/lib/auth/mfa-gate';
 
 const configurationMessage = 'msg.auth.notConfigured';
 
@@ -40,12 +41,23 @@ export async function login(_: AuthState, formData: FormData): Promise<AuthState
   if ('error' in input) return input;
   const supabase = await getAuthClient();
   if (!supabase) return { error: configurationMessage };
+  let needsCode = false;
   try {
-    const { error } = await supabase.auth.signInWithPassword(input);
+    const { data, error } = await supabase.auth.signInWithPassword(input);
     if (error) return { error: 'msg.auth.invalidCredentials', code: 'invalid_credentials' };
+    // The sign-in answer comes from the Auth server, so it says whether the account has an authenticator app.
+    needsCode = hasVerifiedTotp(data?.user);
+    const sessionId = sessionIdFromAccessToken(data?.session?.access_token);
+    const marker = !needsCode && data?.user && sessionId ? createMfaNoneMarker(data.user.id, sessionId) : null;
+    // Only saves the proxy one Auth call; without it the proxy asks the Auth server itself.
+    if (marker) {
+      try { (await cookies()).set(MFA_NONE_COOKIE, marker, mfaNoneCookieOptions); } catch { /* cookie store unavailable */ }
+    }
   } catch { return { error: 'msg.auth.loginNetworkFailed' }; }
   await queueAnalyticsEvent('login');
   revalidatePath('/', 'layout');
+  // Redirect outside try/catch: redirect() throws by design.
+  if (needsCode) redirect(`${MFA_PATH}?${new URLSearchParams({ next: nextPath(formData) })}` as Route);
   redirect(nextPath(formData));
 }
 
@@ -321,7 +333,7 @@ export async function changePassword(_: AuthState, formData: FormData): Promise<
 
 export async function logout() {
   const supabase = await getAuthClient();
-  try { const store = await cookies(); store.delete(RECOVERY_COOKIE); store.delete(PASSWORD_CHANGE_COOKIE); } catch { /* cookie store unavailable: marker expires on its own */ }
+  try { const store = await cookies(); store.delete(RECOVERY_COOKIE); store.delete(PASSWORD_CHANGE_COOKIE); store.delete(MFA_NONE_COOKIE); } catch { /* cookie store unavailable: marker expires on its own */ }
   if (supabase) await supabase.auth.signOut();
   revalidatePath('/', 'layout');
   redirect('/login');
