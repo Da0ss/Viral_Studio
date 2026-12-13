@@ -27,7 +27,9 @@ describe('plan catalogue', () => {
     // A later migration raised the paid-plan budgets; the UI must show the effective values.
     const raised = readFileSync('supabase/migrations/20261206140000_raise_paid_plan_budgets.sql', 'utf8');
     // Another later migration set video counts on the paid plans.
-    const limits = readFileSync('supabase/migrations/20261213050000_paid_plan_video_limits.sql', 'utf8');
+    const limits = readFileSync('supabase/migrations/20261213050000_paid_plan_video_limits.sql', 'utf8')
+      // and the Free video count was set to 1 when LTX and MiniMax were retired.
+      + readFileSync('supabase/migrations/20261213180000_retire_ltx_minimax_free_one_kling.sql', 'utf8');
     for (const plan of billingPlans) {
       const row = new RegExp(`\\('${plan.id}', (\\d+), (null|\\d+), (\\d+), (\\d+)\\)`).exec(sql);
       expect(row, plan.id).not.toBeNull();
@@ -39,21 +41,20 @@ describe('plan catalogue', () => {
       expect(Number(row![4])).toBe(plan.priceKzt);
     }
   });
-  it('caps the price of one Free video so that three videos fit the Free budget', () => {
-    const sql = readFileSync('supabase/migrations/20261213170000_free_plan_low_cost_models.sql', 'utf8');
-    const cap = /set max_model_cost_micro_usd = (\d+),[^;]*where plan = 'free'/.exec(sql);
+  it('caps the price of one Free video so that the Free videos fit the Free budget', () => {
+    const sql = readFileSync('supabase/migrations/20261213180000_retire_ltx_minimax_free_one_kling.sql', 'utf8');
+    const cap = /max_model_cost_micro_usd = (\d+),[^;]*where plan = 'free'/.exec(sql);
     expect(cap).not.toBeNull();
     const free = billingPlans.find(plan => plan.id === 'free')!;
     expect(free.maxModelCostUsd).toBe(Number(cap![1]) / 1_000_000);
     expect(Number(free.maxModelCostUsd) * free.generationLimit).toBeLessThanOrEqual(free.budgetUsd);
-    expect(isModelOnPlan('free', 0.05)).toBe(true);
-    expect(isModelOnPlan('free', 0.5)).toBe(false);
+    expect(isModelOnPlan('free', 0.7)).toBe(true);
     expect(isModelOnPlan('free', 1.6)).toBe(false);
     expect(isModelOnPlan('pro', 1.6)).toBe(true);
     expect(isModelOnPlan('studio', 1.6)).toBe(true);
   });
-  it('gives 3 free generations and accepts only paid plan ids for checkout', () => {
-    expect(billingPlans.find(plan => plan.id === 'free')?.generationLimit).toBe(3);
+  it('gives 1 free generation and accepts only paid plan ids for checkout', () => {
+    expect(billingPlans.find(plan => plan.id === 'free')?.generationLimit).toBe(1);
     expect(isPaidPlan('pro')).toBe(true);
     expect(isPaidPlan('studio')).toBe(true);
     expect(isPaidPlan('free')).toBe(false);

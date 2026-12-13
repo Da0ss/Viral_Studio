@@ -18,12 +18,12 @@ do $$ begin
     or not has_function_privilege('authenticated','public.get_my_billing_status()','EXECUTE')
     or not has_function_privilege('authenticated','public.create_manual_payment_request(text)','EXECUTE') then raise exception 'Billing user function grants wrong'; end if;
   if (select count(*) from private.billing_plans) <> 3
-    or not exists(select 1 from private.billing_plans where plan='free' and monthly_budget_micro_usd=1000000 and monthly_generation_limit=3 and price_usd_cents=0)
+    or not exists(select 1 from private.billing_plans where plan='free' and monthly_budget_micro_usd=1000000 and monthly_generation_limit=1 and price_usd_cents=0)
     or not exists(select 1 from private.billing_plans where plan='pro' and monthly_budget_micro_usd=7000000 and monthly_generation_limit=5 and price_usd_cents=1000)
     or not exists(select 1 from private.billing_plans where plan='studio' and monthly_budget_micro_usd=14000000 and monthly_generation_limit=10 and price_usd_cents=2000)
     then raise exception 'Plan seeds wrong'; end if;
-  -- 20261213170000: Free caps the price of one video so three videos fit $1; paid plans have no cap.
-  if not exists(select 1 from private.billing_plans where plan='free' and max_model_cost_micro_usd=333333)
+  -- 20261213180000: Free caps the price of one video at $1 (Kling fits, Seedance does not); paid plans have no cap.
+  if not exists(select 1 from private.billing_plans where plan='free' and max_model_cost_micro_usd=1000000)
     or exists(select 1 from private.billing_plans where plan in ('pro','studio') and max_model_cost_micro_usd is not null)
     then raise exception 'Plan model caps wrong'; end if;
 end $$;
@@ -39,28 +39,38 @@ do $$ begin
   exception when insufficient_privilege then null; end;
 end $$;
 
--- Free: three generations per month, the fourth is refused; status reflects usage.
+-- Free: one generation per month on Kling; retired and expensive models are refused; status reflects usage.
 do $$ declare msg text; status record; begin
+  -- 20261213180000: LTX and MiniMax are retired, only Kling and Seedance stay enabled.
+  if exists(select 1 from private.generation_models where enabled and model_key not in ('kling','seedance'))
+    then raise exception 'Retired models still enabled'; end if;
   select * into status from public.get_my_billing_status();
-  if status.plan <> 'free' or status.source <> 'free' or status.generations_used <> 0 or status.generation_limit <> 3 or status.budget_micro_usd <> 1000000 then
+  if status.plan <> 'free' or status.source <> 'free' or status.generations_used <> 0 or status.generation_limit <> 1 or status.budget_micro_usd <> 1000000 then
     raise exception 'Fresh Free status wrong: %', status; end if;
-  -- A model above the Free price per video is refused and does not use a Free video.
-  begin perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-0000000000f1','Billing free expensive model','minimax');
+  -- A retired model is refused.
+  begin perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-0000000000f2','Billing free retired model','ltx');
+  exception when invalid_parameter_value then msg := sqlerrm; end;
+  if msg is distinct from 'Generation model unavailable' then raise exception 'Retired model accepted: %', msg; end if;
+  msg := null;
+  begin perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-0000000000f3','Billing free retired legacy model');
+  exception when invalid_parameter_value then msg := sqlerrm; end;
+  if msg is distinct from 'Generation model unavailable' then raise exception 'Retired legacy model accepted: %', msg; end if;
+  msg := null;
+  -- A model above the Free price per video is refused and does not use the Free video.
+  begin perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-0000000000f1','Billing free expensive model','seedance');
   exception when raise_exception then msg := sqlerrm; end;
   if msg is distinct from 'Plan model unavailable' then raise exception 'Free accepted an expensive model: %', msg; end if;
   msg := null;
   select * into status from public.get_my_billing_status();
   if status.generations_used <> 0 or status.used_micro_usd <> 0 then raise exception 'Refused model counted on Free: %', status; end if;
-  perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000001','Billing free prompt one','ltx');
-  perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000002','Billing free prompt two','ltx');
-  perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000003','Billing free prompt three','ltx');
+  perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000001','Billing free prompt one','kling');
   -- A replay of an existing request is not a new generation.
-  perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000003','Billing free prompt three','ltx');
-  begin perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000004','Billing free prompt four','ltx');
+  perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000001','Billing free prompt one','kling');
+  begin perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000002','Billing free prompt two','kling');
   exception when raise_exception then msg := sqlerrm; end;
-  if msg is distinct from 'Plan generation limit reached' then raise exception 'Fourth Free generation was not refused: %', msg; end if;
+  if msg is distinct from 'Plan generation limit reached' then raise exception 'Second Free generation was not refused: %', msg; end if;
   select * into status from public.get_my_billing_status();
-  if status.generations_used <> 3 or status.used_micro_usd <> 150000 then raise exception 'Free usage wrong: %', status; end if;
+  if status.generations_used <> 1 or status.used_micro_usd <> 700000 then raise exception 'Free usage wrong: %', status; end if;
 end $$;
 
 -- A failed generation (settled with no charge) gives the slot back.
@@ -69,7 +79,7 @@ select private.settle_generation_budget(id, 0) from public.generation_jobs where
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111"}',true);
 do $$ begin
-  perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000005','Billing free after refund','ltx');
+  perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000005','Billing free after refund','kling');
 end $$;
 
 -- Kaspi request: idempotent per user, plan switch updates the pending request.
@@ -99,16 +109,16 @@ end $$;
 -- Count this transaction's jobs inside the new period (created_at is the transaction start).
 reset role;
 update private.billing_subscriptions set current_period_start = now() - interval '1 minute' where user_id='11111111-1111-4111-8111-111111111111';
-update private.billing_plans set monthly_budget_micro_usd = 200000 where plan = 'studio';
+update private.billing_plans set monthly_budget_micro_usd = 1400000 where plan = 'studio';
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111"}',true);
 do $$ declare msg text; status record; begin
   select * into status from public.get_my_billing_status();
   if status.plan <> 'studio' or status.source <> 'kaspi' or status.generation_limit is distinct from 10 or status.pending_reference is not null then
     raise exception 'Studio status wrong: %', status; end if;
-  -- 3 active jobs (150000) already count; one more fits in 200000, the next does not.
-  perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000006','Billing studio prompt one','ltx');
-  begin perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000007','Billing studio prompt two','ltx');
+  -- 1 active Kling job (700000) already counts; one more fits in 1400000, the next does not.
+  perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000006','Billing studio prompt one','kling');
+  begin perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000007','Billing studio prompt two','kling');
   exception when raise_exception then msg := sqlerrm; end;
   if msg is distinct from 'Plan monthly budget used up' then raise exception 'Studio budget not enforced: %', msg; end if;
 end $$;

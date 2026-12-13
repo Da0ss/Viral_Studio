@@ -84,3 +84,8 @@ it('still renders a completed legacy job when the model column cannot be read', 
   expect(mocks.signed).toHaveBeenCalledWith(goodPath, 600);
   expect(find(page, 'video')).not.toBeNull();
 });
+
+it('still names the model of an old job made by a retired model', async () => {
+  setup({ model: 'minimax' });
+  expect(JSON.stringify(await render())).toContain('MiniMax Video-01');
+});

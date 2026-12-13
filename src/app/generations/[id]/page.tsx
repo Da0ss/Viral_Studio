@@ -6,11 +6,10 @@ import { MediaDownload } from '@/components/media-download';
 import { createClient } from '@/lib/supabase/server';
 import { getCurrentProfile } from '@/lib/profile';
 import { translate } from '@/lib/i18n/messages';
-import { videoModels } from '@/lib/video-models';
+import { retiredVideoModelNames, videoModels } from '@/lib/video-models';
 import { mediaStoragePath as mediaPath } from '@/lib/media-path';
 import { isUuid } from '@/lib/uuid';
 
-const legacyLtxModel = 'Lightricks/LTX-Video-0.9.7-distilled';
 
 export default async function GenerationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -35,8 +34,8 @@ export default async function GenerationPage({ params }: { params: Promise<{ id:
   const prompt = typeof job.input?.prompt === 'string' ? job.input.prompt : '';
   const output = job.output && typeof job.output === 'object' ? job.output as { asset_id?: unknown } : null;
   const assetId = typeof output?.asset_id === 'string' ? output.asset_id : null;
-  const modelId = jobModel === legacyLtxModel ? 'ltx' : jobModel;
-  const modelName = typeof jobModel === 'string' ? (videoModels.find(item => item.id === modelId)?.name ?? jobModel) : null;
+  const modelName = typeof jobModel === 'string'
+    ? (videoModels.find(item => item.id === jobModel)?.name ?? retiredVideoModelNames[jobModel] ?? jobModel) : null;
   let videoUrl: string | null = null;
   if (assetId && job.status === 'completed') {
     const { data: asset, error: assetError } = await supabase.from('assets').select('project_id, storage_path').eq('id', assetId).maybeSingle();

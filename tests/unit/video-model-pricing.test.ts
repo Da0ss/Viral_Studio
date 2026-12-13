@@ -4,12 +4,10 @@ import { generationReserveUsd } from '@/lib/billing-plans';
 import { videoModels } from '@/lib/video-models';
 
 // Expected DB reserve (USD) per priced model; the UI cost must equal it.
-// ltx uses the default reserve; minimax, kling and seedance have their own reserves
-// from supabase/migrations/20261212090000_minimax_price.sql and 20261201090000_enable_kling_seedance.sql.
+// Kling and Seedance have their reserves from supabase/migrations/20261201090000_enable_kling_seedance.sql.
+// LTX and MiniMax were retired in 20261213180000; Kling is now the cheapest model.
 const expectedReserveUsd: Record<string, number> = {
-  ltx: generationReserveUsd,
-  minimax: 0.5, // 20261212090000_minimax_price.sql: cost_micro_usd = 500000
-  kling: 0.7, // 20261201090000_enable_kling_seedance.sql: cost_micro_usd = 700000
+  kling: generationReserveUsd, // 20261201090000_enable_kling_seedance.sql: cost_micro_usd = 700000
   seedance: 1.6, // 20261201090000_enable_kling_seedance.sql: cost_micro_usd = 1600000
 };
 
