@@ -4,6 +4,7 @@ export function safeError(message: string) {
   if (message.includes('Plan generation limit reached')) return 'msg.generation.planLimit';
   if (message.includes('Plan monthly budget used up')) return 'msg.generation.planBudget';
   if (message.includes('Plan model unavailable')) return 'msg.generation.planModel';
+  if (message.includes('Plan model limit reached')) return 'msg.generation.planModelLimit';
   if (message.includes('budget exhausted')) return 'msg.generation.budgetExhausted';
   if (message.includes('Personal daily generation limit')) return 'msg.generation.personalLimit';
   if (message.includes('media quota')) return 'msg.generation.quota';

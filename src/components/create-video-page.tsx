@@ -239,7 +239,7 @@ export default function CreateVideoPage({ projects, plan = null, recent = [], st
               {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
             </select>
           </label>}
-          {pricedModels.some(item => !allowed(item.id)) && <small className="create-studio__model-hint">{t('generation.freeModelHint')}{' '}<Link href="/pricing">{t('generation.upgrade')}</Link></small>}
+          {(plan?.free || pricedModels.some(item => !allowed(item.id))) && <small className="create-studio__model-hint">{t('generation.freeModelHint')}{' '}<Link href="/pricing">{t('generation.upgrade')}</Link></small>}
         </div>
         <div className="create-studio__submit">
           <button className="cta" type="submit" disabled={busy || !prompt.trim()}>

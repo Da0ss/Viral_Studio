@@ -60,7 +60,8 @@ export default async function CreatePage({ searchParams }: { searchParams: Promi
     free: billing.plan === 'free',
     // Shown only if a plan has no video count: the dollar budget is internal.
     usedPercent: Math.min(100, Math.round((billing.usedMicroUsd / Math.max(1, billing.budgetMicroUsd)) * 100)),
-    // Models above the plan's price per video are shown but cannot be picked (Free: Kling only).
+    // Models above the plan's price per video are shown but cannot be picked. Free has per-model counts instead
+    // (1 Seedance, 2 Kling), checked by the database when the job is created.
     allowedModels: videoModels.filter(model => isModelOnPlan(billing.plan, model.costUsd)).map(model => model.id),
   } : null;
   return <CreateVideoPage projects={projects} plan={plan} recent={recent} starter={starter} reusePrompt={reusePrompt} firstVideo={firstVideo} />;

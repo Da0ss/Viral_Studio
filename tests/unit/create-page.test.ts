@@ -141,6 +141,12 @@ it('shows no plan hint when every model is on the plan', () => {
   expect(screen.queryByText(dictionaries.en['generation.freeModelHint'], { exact: false })).toBeNull();
 });
 
+it('tells Free users how many videos of each model they get', () => {
+  render(createElement(CreateVideoPage, { projects, plan: { generationsLeft: 3, generationLimit: 3, usedPercent: 0, free: true, allowedModels: ['kling', 'seedance'] as const } }));
+  expect((screen.getByRole('option', { name: /Seedance Test/ }) as HTMLOptionElement).disabled).toBe(false);
+  expect(screen.getByText(dictionaries.en['generation.freeModelHint'], { exact: false })).toBeTruthy();
+});
+
 it('shows one large idea field with the agreed hint, examples and one row of settings', () => {
   render(createElement(CreateVideoPage, { projects }));
   expect(screen.getByRole('textbox').getAttribute('placeholder')).toBe(dictionaries.en['generation.ideaPlaceholder']);
@@ -310,7 +316,7 @@ it('ignores a second submit while the first request is in flight', async () => {
 });
 
 it('defines the new generation keys in every locale', () => {
-  const keys = ['msg.generation.modelUnavailable', 'msg.generation.noProject', 'generation.createTitle', 'generation.createSubtitle', 'generation.model', 'generation.modelPicker', 'generation.modelPaid', 'generation.freeModelHint', 'msg.generation.planModel', 'generation.noModels', 'generation.videoUnavailable', 'generation.videoLabel', 'generation.promptCount', 'generation.ideaPlaceholder', 'generation.examplesLabel', 'generation.example.salon', 'generation.example.salonPrompt', 'generation.example.nails', 'generation.example.nailsPrompt', 'generation.example.coffee', 'generation.example.coffeePrompt', 'generation.example.fashion', 'generation.example.fashionPrompt', 'generation.style', 'generation.style.none', 'generation.style.cinematic', 'generation.style.ad', 'generation.style.ugc', 'generation.createVideo', 'generation.costOne', 'generation.previewEmpty', 'generation.previewProgress', 'generation.previewEstimate', 'generation.previewFailed', 'generation.openDetails', 'generation.recentTitle', 'generation.recentEmpty', 'generation.reuse'] as const;
+  const keys = ['msg.generation.modelUnavailable', 'msg.generation.noProject', 'generation.createTitle', 'generation.createSubtitle', 'generation.model', 'generation.modelPicker', 'generation.modelPaid', 'generation.freeModelHint', 'msg.generation.planModel', 'msg.generation.planModelLimit', 'generation.noModels', 'generation.videoUnavailable', 'generation.videoLabel', 'generation.promptCount', 'generation.ideaPlaceholder', 'generation.examplesLabel', 'generation.example.salon', 'generation.example.salonPrompt', 'generation.example.nails', 'generation.example.nailsPrompt', 'generation.example.coffee', 'generation.example.coffeePrompt', 'generation.example.fashion', 'generation.example.fashionPrompt', 'generation.style', 'generation.style.none', 'generation.style.cinematic', 'generation.style.ad', 'generation.style.ugc', 'generation.createVideo', 'generation.costOne', 'generation.previewEmpty', 'generation.previewProgress', 'generation.previewEstimate', 'generation.previewFailed', 'generation.openDetails', 'generation.recentTitle', 'generation.recentEmpty', 'generation.reuse'] as const;
   for (const locale of ['ru', 'en', 'kk'] as const) for (const key of keys) expect(dictionaries[locale][key]?.trim(), `${locale}:${key}`).toBeTruthy();
 });
 
