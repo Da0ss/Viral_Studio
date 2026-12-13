@@ -50,16 +50,24 @@ export function parseClientDealDetail(value: unknown): ClientDealDetail | null {
 /**
  * What the site shows a signed-in user. hasCabinet: one of their studios has a deal the team confirmed
  * in the admin panel, so the cabinet page exists for them. request: their open request from the site, if any.
+ * orderDeal: their contract in work with videos left; a new order joins it as a video instead of a new request.
  */
-export type ClientStatus = { hasCabinet: boolean; request: { id: string; packageName: string; createdAt: string } | null };
-export const noClientStatus: ClientStatus = { hasCabinet: false, request: null };
+export type ClientStatus = {
+  hasCabinet: boolean;
+  request: { id: string; packageName: string; createdAt: string } | null;
+  orderDeal?: { id: string; packageName: string; videosLeft: number } | null;
+};
+export const noClientStatus: ClientStatus = { hasCabinet: false, request: null, orderDeal: null };
 
 export function parseClientStatus(value: unknown): ClientStatus {
   const r = obj(value);
   const request = obj(r.request);
+  const order = obj(r.order_deal);
   return {
     hasCabinet: r.has_cabinet === true,
     request: isUuid(str(request.id)) ? { id: str(request.id), packageName: str(request.package_name), createdAt: str(request.created_at) } : null,
+    orderDeal: isUuid(str(order.id)) && num(order.videos_left) > 0
+      ? { id: str(order.id), packageName: str(order.package_name), videosLeft: num(order.videos_left) } : null,
   };
 }
 
@@ -68,13 +76,31 @@ export function canRequestRevision(deal: Pick<ClientDeal, 'status'>, video: Pick
   return (deal.status === 'active' || deal.status === 'done') && (video.status !== 'in_progress' || video.videoUrl !== null);
 }
 
-/** Reads the request form on the site: the package, a contact (3 to 200 characters) and an optional comment. */
-export function parseRequestForm(form: FormData): { package_name: RequestablePackage; contact: string; comment: string | null } | null {
+export type RequestFormArgs = {
+  package_name: RequestablePackage; contact: string | null; comment: string | null; idempotency_key: string | null;
+};
+
+/**
+ * Reads the order form in the cabinet: the package, a contact (3 to 200 characters, or none when the order joins
+ * a contract in work) and a comment of up to 1000 characters. Without a contact the comment is required.
+ * requestKey is the form's one-time key, so a second tap does not order twice.
+ */
+export function parseRequestForm(form: FormData): RequestFormArgs | null {
   const packageName = String(form.get('packageName') ?? '').trim();
   const contact = String(form.get('contact') ?? '').trim();
   const comment = String(form.get('comment') ?? '').trim();
-  if (!(requestablePackages as readonly string[]).includes(packageName) || contact.length < 3 || contact.length > 200 || comment.length > 1000) return null;
-  return { package_name: packageName as RequestablePackage, contact, comment: comment || null };
+  const key = String(form.get('requestKey') ?? '').trim();
+  if (!(requestablePackages as readonly string[]).includes(packageName) || comment.length > 1000) return null;
+  if (contact ? contact.length < 3 || contact.length > 200 : !comment) return null;
+  if (key && !isUuid(key)) return null;
+  return { package_name: packageName as RequestablePackage, contact: contact || null, comment: comment || null, idempotency_key: key || null };
+}
+
+/** What an order returned: the deal it went to, and whether it joined a contract as a video or became a request. */
+export function parseOrderResult(value: unknown): { id: string; kind: 'video' | 'request' } | null {
+  const r = obj(value);
+  if (!isUuid(str(r.id)) || (r.kind !== 'video' && r.kind !== 'request')) return null;
+  return { id: str(r.id), kind: r.kind };
 }
 
 /** Reads a revision request: the video and a comment of 1 to 2000 characters. */
@@ -85,8 +111,8 @@ export function parseRevisionForm(form: FormData): { target: string; comment: st
   return { target, comment };
 }
 
-export type CabinetNotice = 'requested' | 'withdrawn' | 'revision' | 'invalid' | 'failed' | 'missing' | 'noStudio' | 'notReady' | 'tooMany';
-const cabinetNotices: readonly CabinetNotice[] = ['requested', 'withdrawn', 'revision', 'invalid', 'failed', 'missing', 'noStudio', 'notReady', 'tooMany'];
+export type CabinetNotice = 'requested' | 'ordered' | 'withdrawn' | 'revision' | 'invalid' | 'failed' | 'missing' | 'noStudio' | 'notReady' | 'tooMany';
+const cabinetNotices: readonly CabinetNotice[] = ['requested', 'ordered', 'withdrawn', 'revision', 'invalid', 'failed', 'missing', 'noStudio', 'notReady', 'tooMany'];
 export const parseCabinetNotice = (value: unknown): CabinetNotice | null =>
   typeof value === 'string' && (cabinetNotices as readonly string[]).includes(value) ? value as CabinetNotice : null;
 
