@@ -5,7 +5,7 @@ import { LocaleProvider } from '@/components/locale-provider';
 import { AuthForm, EmailCodeForm } from '@/components/auth-form';
 import type { AuthState } from '@/lib/auth/types';
 
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 it.each([
   ['en', 'Password', 'The email or password is incorrect.'],
@@ -98,7 +98,10 @@ it('shows a forgot-password link right after a wrong password', async () => {
 });
 
 it('lets the user send the confirmation email again after 60 seconds', async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
+  // Only the countdown interval is faked; the clock is moved by hand, so the test does not depend on how Date is faked.
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  let clock = 1_700_000_000_000;
+  vi.spyOn(Date, 'now').mockImplementation(() => clock);
   const action = async (): Promise<AuthState> => ({ success: 'msg.auth.confirmEmail', code: 'confirm_email', email: 'user@example.invalid' });
   const resend = vi.fn(async (): Promise<AuthState> => ({ success: 'msg.auth.confirmResent' }));
   render(<LocaleProvider locale="en"><AuthForm action={action} resendAction={resend} submitLabel="Go" mode="register" /></LocaleProvider>);
@@ -106,7 +109,8 @@ it('lets the user send the confirmation email again after 60 seconds', async () 
   const button = await screen.findByRole('button', { name: /Send again in \d+ s/ }) as HTMLButtonElement;
   expect(button.disabled).toBe(true);
   expect(screen.getByRole('status').textContent).toBe('Check your email and confirm your address to sign in.');
-  await act(async () => { vi.advanceTimersByTime(61_000); });
+  clock += 61_000;
+  await act(async () => { vi.advanceTimersByTime(1_000); });
   const ready = screen.getByRole('button', { name: 'Send the email again' }) as HTMLButtonElement;
   expect(ready.disabled).toBe(false);
   fireEvent.submit(ready.closest('form')!);
