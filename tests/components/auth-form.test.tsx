@@ -108,13 +108,73 @@ it('lets the user send the confirmation email again after 60 seconds', async () 
   fireEvent.submit(screen.getByRole('button', { name: 'Go' }).closest('form')!);
   const button = await screen.findByRole('button', { name: /Send again in \d+ s/ }) as HTMLButtonElement;
   expect(button.disabled).toBe(true);
-  expect(screen.getByRole('status').textContent).toBe('Check your email and confirm your address to sign in.');
+  expect(screen.getByRole('status').textContent).toBe('We sent a confirmation code to your email.');
   clock += 61_000;
   await act(async () => { vi.advanceTimersByTime(1_000); });
-  const ready = screen.getByRole('button', { name: 'Send the email again' }) as HTMLButtonElement;
+  const ready = screen.getByRole('button', { name: 'Send the code again' }) as HTMLButtonElement;
   expect(ready.disabled).toBe(false);
   fireEvent.submit(ready.closest('form')!);
-  expect(await screen.findByText('We sent the email again. Check your inbox.')).toBeTruthy();
+  expect(await screen.findByText('We sent the code again. Check your inbox.')).toBeTruthy();
   expect((resend.mock.calls[0] as unknown as [AuthState, FormData])[1].get('email')).toBe('user@example.invalid');
   expect((screen.getByRole('button', { name: /Send again in \d+ s/ }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it.each([
+  ['register', { success: 'msg.auth.confirmEmail', code: 'confirm_email', email: 'user@example.invalid' }],
+  ['register', { error: 'msg.auth.registerFailed' }],
+  ['login', { error: 'msg.auth.invalidCredentials', code: 'invalid_credentials' }],
+] as const)('%s form keeps the typed email and password after submit (%#)', async (mode, result) => {
+  const action = vi.fn(async (): Promise<AuthState> => ({ ...result }));
+  render(<LocaleProvider locale="en"><AuthForm action={action} resendAction={mode === 'register' ? action : undefined} submitLabel="Go" mode={mode} /></LocaleProvider>);
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'user@example.invalid' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password123' } });
+  fireEvent.submit(screen.getByRole('button', { name: 'Go' }).closest('form')!);
+  await screen.findByRole(result.success ? 'status' : 'alert');
+  expect((action.mock.calls[0] as unknown as [AuthState, FormData])[1].get('password')).toBe('password123');
+  expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('user@example.invalid');
+  expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('password123');
+});
+
+it.each(['reset', 'change'] as const)('%s form keeps the typed passwords after an error', async (mode) => {
+  const action = async (): Promise<AuthState> => ({ error: 'msg.auth.passwordTooShort' });
+  render(<LocaleProvider locale="en"><AuthForm action={action} submitLabel="Go" mode={mode} /></LocaleProvider>);
+  fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'password123' } });
+  if (mode === 'change') fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'oldpassword1' } });
+  fireEvent.submit(screen.getByRole('button', { name: 'Go' }).closest('form')!);
+  await screen.findByRole('alert');
+  expect((screen.getByLabelText('New password') as HTMLInputElement).value).toBe('password123');
+  if (mode === 'change') expect((screen.getByLabelText('Current password') as HTMLInputElement).value).toBe('oldpassword1');
+});
+
+it('opens the code dialog over the page after sign-up and sends the code with the email', async () => {
+  const action = async (): Promise<AuthState> => ({ success: 'msg.auth.confirmEmail', code: 'confirm_email', email: 'user@example.invalid' });
+  const resend = vi.fn(async (): Promise<AuthState> => ({ success: 'msg.auth.confirmResent' }));
+  const verify = vi.fn(async (): Promise<AuthState> => ({ error: 'msg.auth.codeInvalid' }));
+  render(<LocaleProvider locale="ru"><AuthForm action={action} resendAction={resend} verifyAction={verify} submitLabel="Go" mode="register" next="/projects" /></LocaleProvider>);
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'user@example.invalid' } });
+  fireEvent.change(screen.getByLabelText('Пароль'), { target: { value: 'password123' } });
+  fireEvent.submit(screen.getByRole('button', { name: 'Go' }).closest('form')!);
+  const dialog = await screen.findByRole('dialog', { name: 'Подтвердите почту' });
+  expect(dialog.textContent).toContain('Мы отправили код на user@example.invalid');
+  expect(dialog.textContent).toContain('Письма нет? Проверьте папку «Спам».');
+  expect((screen.getByRole('button', { name: /Отправить ещё раз через \d+ с/ }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('Код из письма'), { target: { value: '123456' } });
+  fireEvent.submit(screen.getByRole('button', { name: 'Подтвердить код' }).closest('form')!);
+  expect((await screen.findByText('Код неверен или истёк. Запросите новый.')).getAttribute('role')).toBe('alert');
+  const sent = (verify.mock.calls[0] as unknown as [AuthState, FormData])[1];
+  expect([sent.get('email'), sent.get('code'), sent.get('next')]).toEqual(['user@example.invalid', '123456', '/projects']);
+  expect((screen.getByLabelText('Код из письма') as HTMLInputElement).value).toBe('123456');
+  expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('user@example.invalid');
+});
+
+it('closing the code dialog leaves a button that opens it again', async () => {
+  const action = async (): Promise<AuthState> => ({ success: 'msg.auth.confirmEmail', code: 'confirm_email', email: 'user@example.invalid' });
+  const noop = async (): Promise<AuthState> => ({});
+  render(<LocaleProvider locale="ru"><AuthForm action={action} resendAction={noop} verifyAction={noop} submitLabel="Go" mode="register" /></LocaleProvider>);
+  fireEvent.submit(screen.getByRole('button', { name: 'Go' }).closest('form')!);
+  await screen.findByRole('dialog', { name: 'Подтвердите почту' });
+  fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Ввести код из письма' }));
+  expect(screen.getByRole('dialog', { name: 'Подтвердите почту' })).toBeTruthy();
 });

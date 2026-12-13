@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPasswordChangeMarker, createRecoveryMarker } from '@/lib/auth/recovery';
-import { changePassword, login, logout, register, requestPasswordReset, resendConfirmation, sendPasswordChangeCode, updatePassword, verifyPasswordChangeCode, verifyPasswordResetCode } from '@/actions/auth';
+import { changePassword, login, logout, register, requestPasswordReset, resendConfirmation, sendPasswordChangeCode, updatePassword, verifyPasswordChangeCode, verifyPasswordResetCode, verifySignupCode } from '@/actions/auth';
 
 const mocks = vi.hoisted(() => ({ client: vi.fn(), signUp: vi.fn(), resend: vi.fn(), signIn: vi.fn(), reset: vi.fn(), getUser: vi.fn(), getClaims: vi.fn(), signOut: vi.fn(), update: vi.fn(), cookieGet: vi.fn(), cookieSet: vi.fn(), cookieDelete: vi.fn(), revalidate: vi.fn(), queueEvent: vi.fn(), sendOtp: vi.fn(), verifyOtp: vi.fn(), sessionVerifyOtp: vi.fn(), verifierSignOut: vi.fn(), verifierSignIn: vi.fn(), listFactors: vi.fn(), challenge: vi.fn(), mfaVerify: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.client }));
@@ -547,5 +547,38 @@ describe('password update with TOTP MFA', () => {
     mocks.cookieGet.mockReturnValue(undefined);
     expect(await updatePassword({}, pwForm('123456'))).toEqual({ error: 'msg.auth.resetSessionExpired' });
     expect(mocks.listFactors).not.toHaveBeenCalled();
+  });
+});
+
+describe('sign-up: verify the emailed code', () => {
+  function codeForm(email: string, code: string, next = '/projects') {
+    const data = new FormData();
+    data.set('email', email); data.set('code', code); data.set('next', next);
+    return data;
+  }
+
+  it('checks the email and the code before calling the provider', async () => {
+    expect(await verifySignupCode({}, codeForm('nope', '123456'))).toEqual({ error: 'msg.auth.invalidEmail' });
+    expect(await verifySignupCode({}, codeForm('new@example.invalid', '  '))).toEqual({ error: 'msg.auth.codeRequired' });
+    expect(await verifySignupCode({}, codeForm('new@example.invalid', 'abc'))).toEqual({ error: 'msg.auth.codeInvalid' });
+    expect(mocks.sessionVerifyOtp).not.toHaveBeenCalled();
+  });
+
+  it('confirms on the cookie client, signs in and opens the next page', async () => {
+    mocks.sessionVerifyOtp.mockResolvedValue({ data: { user: { id: 'user' }, session: { access_token: 'x' } }, error: null });
+    await expect(verifySignupCode({}, codeForm(' New@Example.invalid ', ' 123 456 '))).rejects.toThrow('NEXT_REDIRECT:/projects');
+    expect(mocks.sessionVerifyOtp).toHaveBeenCalledWith({ email: 'new@example.invalid', token: '123456', type: 'email' });
+    expect(mocks.queueEvent).toHaveBeenCalledWith('sign_up');
+    expect(mocks.revalidate).toHaveBeenCalledWith('/', 'layout');
+  });
+
+  it('keeps the user on the page with a clear error for a wrong code, a rate limit or a network failure', async () => {
+    mocks.sessionVerifyOtp.mockResolvedValueOnce({ data: { user: null, session: null }, error: { status: 403 } });
+    expect(await verifySignupCode({}, codeForm('new@example.invalid', '000000'))).toEqual({ error: 'msg.auth.codeInvalid' });
+    mocks.sessionVerifyOtp.mockResolvedValueOnce({ data: { user: null, session: null }, error: { status: 429 } });
+    expect(await verifySignupCode({}, codeForm('new@example.invalid', '000000'))).toEqual({ error: 'msg.auth.rateLimited' });
+    mocks.sessionVerifyOtp.mockRejectedValueOnce(new Error('private provider credential'));
+    expect(await verifySignupCode({}, codeForm('new@example.invalid', '000000'))).toEqual({ error: 'msg.auth.registerNetworkFailed' });
+    expect(mocks.revalidate).not.toHaveBeenCalled();
   });
 });

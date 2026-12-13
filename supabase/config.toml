@@ -251,6 +251,12 @@ otp_expiry = 3600
 subject = "Код подтверждения PopLab"
 content_path = "./supabase/templates/magic_link.html"
 
+# Sign-up sends this email and asks for the code in a dialog on /register; the link still works via /auth/callback.
+# The hosted project needs the same: Auth > Email Templates > Confirm signup must contain {{ .Token }}.
+[auth.email.template.confirmation]
+subject = "Код подтверждения PopLab"
+content_path = "./supabase/templates/confirmation.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"

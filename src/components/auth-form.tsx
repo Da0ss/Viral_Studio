@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import type { Route } from 'next';
-import { useActionState, useEffect, useId, useState, type InputHTMLAttributes } from 'react';
+import { useActionState, useEffect, useId, useRef, useState, type InputHTMLAttributes } from 'react';
 import { initialAuthState, type AuthState } from '@/lib/auth/types';
 import { useI18n } from '@/components/locale-provider';
 import { trackEvent } from '@/lib/analytics-events';
@@ -16,8 +16,10 @@ interface AuthFormProps {
   next?: string;
   /** Password forms only: the user has a verified TOTP factor and an aal1 session, so the authenticator code is required. */
   requireTotp?: boolean;
-  /** Sign-up only: sends the confirmation email again from the "check your email" screen. */
+  /** Sign-up only: sends the confirmation email again from the code dialog. */
   resendAction?: AuthAction;
+  /** Sign-up only: verifies the code from the confirmation email; it opens in a dialog over the page. */
+  verifyAction?: AuthAction;
 }
 
 type PasswordFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'id'> & { label: string };
@@ -42,7 +44,7 @@ export function PasswordField({ label, ...inputProps }: PasswordFieldProps) {
   );
 }
 
-export function AuthForm({ action, submitLabel, mode, next, requireTotp = false, resendAction }: AuthFormProps) {
+export function AuthForm({ action, submitLabel, mode, next, requireTotp = false, resendAction, verifyAction }: AuthFormProps) {
   const { t, tm } = useI18n();
   const [state, formAction, isPending] = useActionState(action, initialAuthState);
   const isNewPassword = mode === 'reset' || mode === 'change';
@@ -50,13 +52,21 @@ export function AuthForm({ action, submitLabel, mode, next, requireTotp = false,
   const signedUp = mode === 'register' && Boolean(state.success);
   useEffect(() => { if (signedUp) trackEvent('sign_up', { method: 'email' }); }, [signedUp]);
   const loginHref = (next ? `/login?${new URLSearchParams({ next })}` : '/login') as Route;
+  // Controlled: React resets uncontrolled fields after each form action, which would erase what the user typed.
+  const [email, setEmail] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [password, setPassword] = useState('');
+  // The code dialog opens for each sign-up answer that asks for a code; closing it hides it until the next answer.
+  const needsCode = Boolean(verifyAction && resendAction && state.code === 'confirm_email' && state.email);
+  const [closedFor, setClosedFor] = useState<AuthState | null>(null);
+  const dialogOpen = needsCode && closedFor !== state;
   return (
     <>
     <form className="auth-form" action={formAction}>
       {next && <input type="hidden" name="next" value={next} />}
-      {!isNewPassword && <label>{t('auth.email')}<input name="email" type="email" autoComplete="email" required disabled={isPending} /></label>}
-      {mode === 'change' && <PasswordField label={t('auth.currentPassword')} name="currentPassword" autoComplete="current-password" required disabled={isPending} />}
-      <PasswordField label={isNewPassword ? t('auth.newPassword') : t('auth.password')} name="password" minLength={8} autoComplete={isNewPassword || mode === 'register' ? 'new-password' : 'current-password'} required disabled={isPending} />
+      {!isNewPassword && <label>{t('auth.email')}<input name="email" type="email" autoComplete="email" required disabled={isPending} value={email} onChange={(event) => setEmail(event.target.value)} /></label>}
+      {mode === 'change' && <PasswordField label={t('auth.currentPassword')} name="currentPassword" autoComplete="current-password" required disabled={isPending} value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />}
+      <PasswordField label={isNewPassword ? t('auth.newPassword') : t('auth.password')} name="password" minLength={8} autoComplete={isNewPassword || mode === 'register' ? 'new-password' : 'current-password'} required disabled={isPending} value={password} onChange={(event) => setPassword(event.target.value)} />
       {isNewPassword && requireTotp && <label>{t('auth.mfaCode')}<input name="totp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required disabled={isPending} /></label>}
       {state.error && <p className="auth-message error" role="alert">{tm(state.error)}</p>}
       {state.code === 'account_exists' && (
@@ -67,11 +77,48 @@ export function AuthForm({ action, submitLabel, mode, next, requireTotp = false,
       )}
       {state.code === 'invalid_credentials' && <Link className="text-button" href="/forgot-password">{t('auth.forgotPassword')}</Link>}
       {state.success && !(resendAction && state.code === 'confirm_email') && <p className="auth-message success" role="status">{tm(state.success)}</p>}
+      {needsCode && !dialogOpen && <button className="text-button" type="button" onClick={() => setClosedFor(null)}>{t('auth.confirm.reopen')}</button>}
       <button className="cta" type="submit" disabled={isPending}><span>{isPending ? t('auth.wait') : submitLabel}</span><i className="icon ph ph-arrow-right" /></button>
     </form>
-    {/* Its own form after the sign-up form: forms cannot nest, and the sign-up form clears its fields after each submit. */}
-    {resendAction && state.code === 'confirm_email' && state.success && <ResendConfirmationForm key={state.email} action={resendAction} email={state.email ?? ''} next={next} message={state.success} />}
+    {/* Outside the sign-up form: forms cannot nest. It uses the email that the sign-up returned, not the field's current text. */}
+    {dialogOpen && verifyAction && resendAction && <SignupCodeDialog key={state.email} email={state.email ?? ''} next={next} verifyAction={verifyAction} resendAction={resendAction} onClose={() => setClosedFor(state)} />}
+    {!verifyAction && resendAction && state.code === 'confirm_email' && state.success && <ResendConfirmationForm key={state.email} action={resendAction} email={state.email ?? ''} next={next} message={state.success} />}
     </>
+  );
+}
+
+/** Sign-up, step 2: a modal over the page asks for the code from the confirmation email. A verified code signs the user in and redirects. */
+export function SignupCodeDialog({ email, next, verifyAction, resendAction, onClose }: { email: string; next?: string; verifyAction: AuthAction; resendAction: AuthAction; onClose: () => void }) {
+  const { t, tm } = useI18n();
+  const titleId = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [state, formAction, isPending] = useActionState(verifyAction, initialAuthState);
+  // Controlled: React resets uncontrolled fields after each form action, which would erase a mistyped code.
+  const [code, setCode] = useState('');
+  useEffect(() => {
+    const element = dialog.current; const trigger = document.activeElement as HTMLElement | null;
+    // jsdom has no showModal; the open attribute is the fallback there.
+    if (element && typeof element.showModal === 'function' && !element.open) element.showModal(); else element?.setAttribute('open', '');
+    return () => { element?.close?.(); if (trigger?.isConnected) trigger.focus(); };
+  }, []);
+  // A click on the dialog element itself (not its content) is a click on the backdrop.
+  return (
+    <dialog ref={dialog} className="project-modal signup-code-dialog" aria-labelledby={titleId}
+      onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="signup-code-dialog__body">
+        <h2 id={titleId}>{t('auth.confirm.title')}</h2>
+        <p>{t('auth.confirm.text', { email })}</p>
+        <form className="auth-form" action={formAction}>
+          <input type="hidden" name="email" value={email} />
+          {next && <input type="hidden" name="next" value={next} />}
+          <label>{t('auth.code')}<input name="code" type="text" inputMode="numeric" autoComplete="one-time-code" required autoFocus disabled={isPending} value={code} onChange={(event) => setCode(event.target.value)} /></label>
+          {state.error && <p className="auth-message error" role="alert">{tm(state.error)}</p>}
+          <button className="cta" type="submit" disabled={isPending}><span>{isPending ? t('auth.wait') : t('auth.verifyCode')}</span><i className="icon ph ph-arrow-right" aria-hidden="true" /></button>
+        </form>
+        <ResendConfirmationForm action={resendAction} email={email} next={next} />
+        <button className="text-button signup-code-dialog__close" type="button" onClick={onClose}>{t('auth.confirm.close')}</button>
+      </div>
+    </dialog>
   );
 }
 
@@ -79,7 +126,7 @@ const RESEND_COOLDOWN_SECONDS = 60;
 type ResendState = AuthState & { sentAt?: number };
 
 /** "Check your email" with a resend button that waits 60 seconds between sends, so the client stays under the provider's email limit. */
-export function ResendConfirmationForm({ action, email, next, message }: { action: AuthAction; email: string; next?: string; message: string }) {
+export function ResendConfirmationForm({ action, email, next, message }: { action: AuthAction; email: string; next?: string; message?: string }) {
   const { t, tm } = useI18n();
   // Each finished attempt, sent or refused, starts the wait again: `sentAt` is stamped inside the action, not during render.
   const [state, resendAction, isSending] = useActionState(async (previous: ResendState, formData: FormData): Promise<ResendState> => ({ ...(await action(previous, formData)), sentAt: Date.now() }), {} as ResendState);
@@ -96,10 +143,10 @@ export function ResendConfirmationForm({ action, email, next, message }: { actio
     <form className="auth-form auth-resend" action={resendAction}>
       <input type="hidden" name="email" value={email} />
       {next && <input type="hidden" name="next" value={next} />}
-      <p className="auth-message success" role="status">{tm(state.success ?? message)}</p>
+      {(state.success ?? message) && <p className="auth-message success" role="status">{tm(state.success ?? message ?? '')}</p>}
       {state.error && <p className="auth-message error" role="alert">{tm(state.error)}</p>}
       <p className="auth-message">{t('auth.checkSpam')}</p>
-      <button className="ghost-button" type="submit" disabled={isSending || waiting}>{isSending ? t('auth.wait') : waiting ? t('auth.resendEmailIn', { seconds: secondsLeft }) : t('auth.resendEmail')}</button>
+      <button className="ghost-button" type="submit" disabled={isSending || waiting}>{isSending ? t('auth.wait') : waiting ? t('auth.resendEmailIn', { seconds: secondsLeft }) : t('auth.resendCode')}</button>
     </form>
   );
 }
