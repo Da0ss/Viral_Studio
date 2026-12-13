@@ -50,13 +50,17 @@ export function AuthForm({ action, submitLabel, mode, next, requireTotp = false,
   const signedUp = mode === 'register' && Boolean(state.success);
   useEffect(() => { if (signedUp) trackEvent('sign_up', { method: 'email' }); }, [signedUp]);
   const loginHref = (next ? `/login?${new URLSearchParams({ next })}` : '/login') as Route;
+  // Controlled: React resets uncontrolled fields after each form action, which would erase what the user typed.
+  const [email, setEmail] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [password, setPassword] = useState('');
   return (
     <>
     <form className="auth-form" action={formAction}>
       {next && <input type="hidden" name="next" value={next} />}
-      {!isNewPassword && <label>{t('auth.email')}<input name="email" type="email" autoComplete="email" required disabled={isPending} /></label>}
-      {mode === 'change' && <PasswordField label={t('auth.currentPassword')} name="currentPassword" autoComplete="current-password" required disabled={isPending} />}
-      <PasswordField label={isNewPassword ? t('auth.newPassword') : t('auth.password')} name="password" minLength={8} autoComplete={isNewPassword || mode === 'register' ? 'new-password' : 'current-password'} required disabled={isPending} />
+      {!isNewPassword && <label>{t('auth.email')}<input name="email" type="email" autoComplete="email" required disabled={isPending} value={email} onChange={(event) => setEmail(event.target.value)} /></label>}
+      {mode === 'change' && <PasswordField label={t('auth.currentPassword')} name="currentPassword" autoComplete="current-password" required disabled={isPending} value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />}
+      <PasswordField label={isNewPassword ? t('auth.newPassword') : t('auth.password')} name="password" minLength={8} autoComplete={isNewPassword || mode === 'register' ? 'new-password' : 'current-password'} required disabled={isPending} value={password} onChange={(event) => setPassword(event.target.value)} />
       {isNewPassword && requireTotp && <label>{t('auth.mfaCode')}<input name="totp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required disabled={isPending} /></label>}
       {state.error && <p className="auth-message error" role="alert">{tm(state.error)}</p>}
       {state.code === 'account_exists' && (
@@ -69,7 +73,7 @@ export function AuthForm({ action, submitLabel, mode, next, requireTotp = false,
       {state.success && !(resendAction && state.code === 'confirm_email') && <p className="auth-message success" role="status">{tm(state.success)}</p>}
       <button className="cta" type="submit" disabled={isPending}><span>{isPending ? t('auth.wait') : submitLabel}</span><i className="icon ph ph-arrow-right" /></button>
     </form>
-    {/* Its own form after the sign-up form: forms cannot nest, and the sign-up form clears its fields after each submit. */}
+    {/* Its own form after the sign-up form: forms cannot nest. It sends the email that the sign-up returned, not the field's current text. */}
     {resendAction && state.code === 'confirm_email' && state.success && <ResendConfirmationForm key={state.email} action={resendAction} email={state.email ?? ''} next={next} message={state.success} />}
     </>
   );

@@ -118,3 +118,30 @@ it('lets the user send the confirmation email again after 60 seconds', async () 
   expect((resend.mock.calls[0] as unknown as [AuthState, FormData])[1].get('email')).toBe('user@example.invalid');
   expect((screen.getByRole('button', { name: /Send again in \d+ s/ }) as HTMLButtonElement).disabled).toBe(true);
 });
+
+it.each([
+  ['register', { success: 'msg.auth.confirmEmail', code: 'confirm_email', email: 'user@example.invalid' }],
+  ['register', { error: 'msg.auth.registerFailed' }],
+  ['login', { error: 'msg.auth.invalidCredentials', code: 'invalid_credentials' }],
+] as const)('%s form keeps the typed email and password after submit (%#)', async (mode, result) => {
+  const action = vi.fn(async (): Promise<AuthState> => ({ ...result }));
+  render(<LocaleProvider locale="en"><AuthForm action={action} resendAction={mode === 'register' ? action : undefined} submitLabel="Go" mode={mode} /></LocaleProvider>);
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'user@example.invalid' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password123' } });
+  fireEvent.submit(screen.getByRole('button', { name: 'Go' }).closest('form')!);
+  await screen.findByRole(result.success ? 'status' : 'alert');
+  expect((action.mock.calls[0] as unknown as [AuthState, FormData])[1].get('password')).toBe('password123');
+  expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('user@example.invalid');
+  expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('password123');
+});
+
+it.each(['reset', 'change'] as const)('%s form keeps the typed passwords after an error', async (mode) => {
+  const action = async (): Promise<AuthState> => ({ error: 'msg.auth.passwordTooShort' });
+  render(<LocaleProvider locale="en"><AuthForm action={action} submitLabel="Go" mode={mode} /></LocaleProvider>);
+  fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'password123' } });
+  if (mode === 'change') fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'oldpassword1' } });
+  fireEvent.submit(screen.getByRole('button', { name: 'Go' }).closest('form')!);
+  await screen.findByRole('alert');
+  expect((screen.getByLabelText('New password') as HTMLInputElement).value).toBe('password123');
+  if (mode === 'change') expect((screen.getByLabelText('Current password') as HTMLInputElement).value).toBe('oldpassword1');
+});
