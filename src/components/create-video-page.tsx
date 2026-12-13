@@ -57,7 +57,7 @@ export function ideaFromPrompt(prompt: string): { idea: string; style: StyleId }
   return { idea: prompt, style: 'none' };
 }
 
-export interface CreatePlanSummary { generationsLeft: number | null; generationLimit: number | null; usedPercent: number }
+export interface CreatePlanSummary { generationsLeft: number | null; generationLimit: number | null; usedPercent: number; free?: boolean }
 export interface CreateRecentItem { id: string; status: string; dispatch_state: string; prompt: string; hasResult: boolean; created_at: string }
 type Job = { id: string; model: string; status: string; videoUrl: string | null };
 
@@ -265,7 +265,7 @@ export default function CreateVideoPage({ projects, plan = null, recent = [], st
           {job && !jobActive && job.status !== 'completed' && <p className="create-studio__placeholder" role="alert">
             {job.status === 'cancelled' ? t('generation.status.cancelled') : t('generation.previewFailed')}</p>}
         </div>
-        {job?.status === 'completed' && (firstVideo || (plan && plan.generationLimit !== null)) && <div className="create-studio__next">
+        {job?.status === 'completed' && (firstVideo || plan?.free) && <div className="create-studio__next">
           <b>{t('generation.afterFirstTitle')}</b>
           <p>{t('generation.afterFirstPlans')} <Link href="/pricing">{t('generation.afterFirstPlansLink')}</Link></p>
           <p>{t('generation.afterFirstBrand')} <Link href="/media">{t('generation.afterFirstBrandLink')}</Link></p>

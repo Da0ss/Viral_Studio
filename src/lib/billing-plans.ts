@@ -1,13 +1,12 @@
 // Client-safe plan catalogue for the pricing page and Stripe Checkout.
 // budgetUsd is an internal cost limit and must never be shown to clients.
 // The authoritative budget, generation limit and KZT price live in private.billing_plans;
-// keep these numbers in step with migration 20261205120000 (tests/unit/billing-plans.test.ts).
-// videoLimit is the "up to N videos a month" line on the pricing page. It is display text only:
-// paid plans are enforced by budgetUsd, not by a video count.
+// keep these numbers in step with migrations 20261205120000, 20261206140000 and 20261213050000
+// (tests/unit/billing.test.ts). generationLimit is the number of videos per period on every plan.
 export const billingPlans = [
-  { id: 'free', priceUsd: 0, priceKzt: 0, budgetUsd: 1, generationLimit: 3, videoLimit: null },
-  { id: 'pro', priceUsd: 10, priceKzt: 5000, budgetUsd: 7, generationLimit: null, videoLimit: 5 },
-  { id: 'studio', priceUsd: 20, priceKzt: 10000, budgetUsd: 14, generationLimit: null, videoLimit: 10 },
+  { id: 'free', priceUsd: 0, priceKzt: 0, budgetUsd: 1, generationLimit: 3 },
+  { id: 'pro', priceUsd: 10, priceKzt: 5000, budgetUsd: 7, generationLimit: 5 },
+  { id: 'studio', priceUsd: 20, priceKzt: 10000, budgetUsd: 14, generationLimit: 10 },
 ] as const;
 
 export type BillingPlanId = (typeof billingPlans)[number]['id'];

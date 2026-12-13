@@ -37,7 +37,9 @@ export default async function CreatePage({ searchParams }: { searchParams: Promi
   const plan = billing ? {
     generationsLeft: billing.generationLimit === null ? null : Math.max(0, billing.generationLimit - billing.generationsUsed),
     generationLimit: billing.generationLimit,
-    // Paid plans show only a percentage: the dollar budget is internal.
+    // Only Free users get the "see the plans" hint after a video.
+    free: billing.plan === 'free',
+    // Shown only if a plan has no video count: the dollar budget is internal.
     usedPercent: Math.min(100, Math.round((billing.usedMicroUsd / Math.max(1, billing.budgetMicroUsd)) * 100)),
   } : null;
   return <CreateVideoPage projects={projects} plan={plan} recent={recent} starter={starter} firstVideo={firstVideo} />;
