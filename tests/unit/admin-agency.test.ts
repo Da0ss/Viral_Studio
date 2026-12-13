@@ -127,6 +127,18 @@ describe('agency forms', () => {
       .toEqual({ target_deal: dealId, title: 'Ролик 1', deadline: '2026-12-15' });
     expect(parseDeliverableForm(form({ dealId, title: '' }))).toBeNull();
   });
+
+  it('carries the one-time form key so a repeated send saves one row', () => {
+    const requestKey = '9b2f6c1e-4d3a-4b7e-8f10-2a3b4c5d6e7f';
+    expect(parseDealForm(dealForm({ requestKey }))?.idempotency_key).toBe(requestKey);
+    // An edit names its deal, so the key is not needed there.
+    expect(parseDealForm(dealForm({ requestKey, dealId }))).not.toHaveProperty('idempotency_key');
+    expect(parseDealForm(dealForm({ requestKey: 'nope' }))).toBeNull();
+    expect(parsePaymentForm(form({ dealId, amountKzt: '100', requestKey }))?.idempotency_key).toBe(requestKey);
+    expect(parsePaymentForm(form({ dealId, amountKzt: '100', requestKey: '1' }))).toBeNull();
+    expect(parseDeliverableForm(form({ dealId, title: 'Ролик', requestKey }))?.idempotency_key).toBe(requestKey);
+    expect(parseDeliverableForm(form({ dealId, title: 'Ролик', requestKey: 'x' }))).toBeNull();
+  });
 });
 
 describe('/admin/clients pages', () => {
