@@ -674,7 +674,6 @@ dialog.signup-code-dialog { width: min(calc(100% - 24px), 440px); max-height: ca
 .code-cells__cell.is-filled { border-color: var(--ink); }
 .code-cells__cell.is-active { border-color: var(--ink); box-shadow: 3px 3px 0 var(--ink); }
 .code-cells__cell.is-active:empty::after { content: ''; width: 2px; height: 40%; background: var(--red); animation: code-caret 1s steps(1) infinite; }
-.code-cells__field:has(.code-cells__input:focus-visible) .code-cells__row { outline: 2px solid var(--ink); outline-offset: 4px; border-radius: 10px; }
 .code-cells--checking .code-cells__cell { opacity: .6; }
 .code-cells--success .code-cells__cell { border-color: var(--success); background: color-mix(in srgb, var(--lime) 30%, var(--paper)); color: var(--success); font-size: 24px; animation: code-pop .32s ease both; animation-delay: calc(var(--cell) * 70ms); }
 .code-cells--error .code-cells__cell { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 7%, var(--paper)); color: var(--danger); }
