@@ -19,8 +19,8 @@ do $$ begin
     or not has_function_privilege('authenticated','public.create_manual_payment_request(text)','EXECUTE') then raise exception 'Billing user function grants wrong'; end if;
   if (select count(*) from private.billing_plans) <> 3
     or not exists(select 1 from private.billing_plans where plan='free' and monthly_budget_micro_usd=1000000 and monthly_generation_limit=3 and price_usd_cents=0)
-    or not exists(select 1 from private.billing_plans where plan='pro' and monthly_budget_micro_usd=7000000 and monthly_generation_limit is null and price_usd_cents=1000)
-    or not exists(select 1 from private.billing_plans where plan='studio' and monthly_budget_micro_usd=14000000 and monthly_generation_limit is null and price_usd_cents=2000)
+    or not exists(select 1 from private.billing_plans where plan='pro' and monthly_budget_micro_usd=7000000 and monthly_generation_limit=5 and price_usd_cents=1000)
+    or not exists(select 1 from private.billing_plans where plan='studio' and monthly_budget_micro_usd=14000000 and monthly_generation_limit=10 and price_usd_cents=2000)
     then raise exception 'Plan seeds wrong'; end if;
 end $$;
 
@@ -93,7 +93,7 @@ set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111"}',true);
 do $$ declare msg text; status record; begin
   select * into status from public.get_my_billing_status();
-  if status.plan <> 'studio' or status.source <> 'kaspi' or status.generation_limit is not null or status.pending_reference is not null then
+  if status.plan <> 'studio' or status.source <> 'kaspi' or status.generation_limit is distinct from 10 or status.pending_reference is not null then
     raise exception 'Studio status wrong: %', status; end if;
   -- 3 active jobs (150000) already count; one more fits in 200000, the next does not.
   perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000006','Billing studio prompt one','ltx');
