@@ -13,9 +13,9 @@ vi.mock('@/actions/generation', () => ({ getGenerationPreview: mocks.preview }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient, getCurrentUser: mocks.currentUser }));
 vi.mock('@/lib/video-models', () => ({
   videoModels: [
-    { id: 'ltx', name: 'LTX Test', badge: 'Fast', cost: '~$0.02', priced: true },
-    { id: 'minimax', name: 'MiniMax Test', badge: 'Realism', cost: '~$0.02', priced: true },
-    { id: 'kling', name: 'Kling Test', badge: 'Pro', cost: '~$0.60', priced: false },
+    { id: 'kling', name: 'Kling Test', badge: 'Pro', cost: '~$0.02', priced: true },
+    { id: 'seedance', name: 'Seedance Test', badge: 'Studio', cost: '~$0.02', priced: true },
+    { id: 'unpriced', name: 'Unpriced Test', badge: 'New', cost: '~$0.60', priced: false },
   ],
   videoPromptLimits: { min: 10, max: 2000 },
 }));
@@ -95,7 +95,7 @@ it('prefills the idea for the onboarding answer and marks the first video as fre
   render(createElement(CreateVideoPage, { projects, starter: 'coffee', firstVideo: true }));
   expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe(dictionaries.en['onboarding.idea.coffee']);
   expect(screen.getByText(dictionaries.en['generation.firstFree'])).toBeTruthy();
-  expect((screen.getAllByRole('combobox')[0] as HTMLSelectElement).value).toBe('ltx');
+  expect((screen.getAllByRole('combobox')[0] as HTMLSelectElement).value).toBe('kling');
 });
 
 it('does not mistake a membership lookup failure for an empty membership', async () => {
@@ -118,27 +118,33 @@ it('shows the no-project message instead of the form when there is no writable p
 
 it('offers only priced models', () => {
   render(createElement(CreateVideoPage, { projects }));
-  expect(screen.getByRole('option', { name: /LTX Test/ })).toBeTruthy();
-  expect(screen.getByRole('option', { name: /MiniMax Test/ })).toBeTruthy();
-  expect(screen.queryByRole('option', { name: /Kling Test/ })).toBeNull();
+  expect(screen.getByRole('option', { name: /Kling Test/ })).toBeTruthy();
+  expect(screen.getByRole('option', { name: /Seedance Test/ })).toBeTruthy();
+  expect(screen.queryByRole('option', { name: /Unpriced Test/ })).toBeNull();
 });
 
 it('locks the models that are not on the plan and starts on an allowed one', () => {
-  const plan = { generationsLeft: 3, generationLimit: 3, usedPercent: 0, free: true, allowedModels: ['minimax'] as const };
+  const plan = { generationsLeft: 1, generationLimit: 1, usedPercent: 0, free: true, allowedModels: ['seedance'] as const };
   render(createElement(CreateVideoPage, { projects, plan }));
-  const ltx = screen.getByRole('option', { name: /LTX Test/ }) as HTMLOptionElement;
-  expect(ltx.disabled).toBe(true);
-  expect(ltx.textContent).toBe(dictionaries.en['generation.modelPaid'].replace('{name}', 'LTX Test'));
-  const minimax = screen.getByRole('option', { name: /MiniMax Test/ }) as HTMLOptionElement;
-  expect(minimax.disabled).toBe(false);
-  expect(minimax.selected).toBe(true);
+  const kling = screen.getByRole('option', { name: /Kling Test/ }) as HTMLOptionElement;
+  expect(kling.disabled).toBe(true);
+  expect(kling.textContent).toBe(dictionaries.en['generation.modelPaid'].replace('{name}', 'Kling Test'));
+  const seedance = screen.getByRole('option', { name: /Seedance Test/ }) as HTMLOptionElement;
+  expect(seedance.disabled).toBe(false);
+  expect(seedance.selected).toBe(true);
   expect(screen.getByText(dictionaries.en['generation.freeModelHint'], { exact: false })).toBeTruthy();
 });
 
 it('shows no plan hint when every model is on the plan', () => {
-  render(createElement(CreateVideoPage, { projects, plan: { generationsLeft: 5, generationLimit: 5, usedPercent: 0, allowedModels: ['ltx', 'minimax'] as const } }));
-  expect((screen.getByRole('option', { name: /MiniMax Test/ }) as HTMLOptionElement).disabled).toBe(false);
+  render(createElement(CreateVideoPage, { projects, plan: { generationsLeft: 5, generationLimit: 5, usedPercent: 0, allowedModels: ['kling', 'seedance'] as const } }));
+  expect((screen.getByRole('option', { name: /Seedance Test/ }) as HTMLOptionElement).disabled).toBe(false);
   expect(screen.queryByText(dictionaries.en['generation.freeModelHint'], { exact: false })).toBeNull();
+});
+
+it('tells Free users how many videos of each model they get', () => {
+  render(createElement(CreateVideoPage, { projects, plan: { generationsLeft: 3, generationLimit: 3, usedPercent: 0, free: true, allowedModels: ['kling', 'seedance'] as const } }));
+  expect((screen.getByRole('option', { name: /Seedance Test/ }) as HTMLOptionElement).disabled).toBe(false);
+  expect(screen.getByText(dictionaries.en['generation.freeModelHint'], { exact: false })).toBeTruthy();
 });
 
 it('shows one large idea field with the agreed hint, examples and one row of settings', () => {
@@ -175,11 +181,11 @@ it('enqueues the job and shows its progress in the preview on 202', async () => 
   const fetchMock = routedFetch(() => new Response(JSON.stringify({ jobId: 'job-1', status: 'queued', reused: false }), { status: 202 }));
   vi.stubGlobal('fetch', fetchMock);
   render(createElement(CreateVideoPage, { projects }));
-  fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'minimax' } });
+  fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'seedance' } });
   submit();
   expect(await screen.findByText(/% done/)).toBeTruthy();
   expect(screen.getByRole('link', { name: dictionaries.en['generation.openDetails'] }).getAttribute('href')).toBe('/generations/job-1');
-  expect(enqueueBodies(fetchMock)[0]).toEqual({ prompt, model: 'minimax', projectId: projects[0].id, requestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+  expect(enqueueBodies(fetchMock)[0]).toEqual({ prompt, model: 'seedance', projectId: projects[0].id, requestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
   await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/generations/job-1/advance', expect.objectContaining({ method: 'POST' })));
   expect(mocks.push).not.toHaveBeenCalled();
 });
@@ -232,8 +238,8 @@ it('adds the chosen style as a hint after the idea', async () => {
 });
 
 it('estimates progress from elapsed time and never shows 100% before the job ends', () => {
-  expect(estimatePercent(0, 'ltx')).toBe(1);
-  expect(estimatePercent(45_000, 'ltx')).toBe(50);
+  expect(estimatePercent(0, 'kling')).toBe(1);
+  expect(estimatePercent(150_000, 'kling')).toBe(50);
   expect(estimatePercent(10 * 60_000, 'kling')).toBe(95);
 });
 
@@ -310,7 +316,7 @@ it('ignores a second submit while the first request is in flight', async () => {
 });
 
 it('defines the new generation keys in every locale', () => {
-  const keys = ['msg.generation.modelUnavailable', 'msg.generation.noProject', 'generation.createTitle', 'generation.createSubtitle', 'generation.model', 'generation.modelPicker', 'generation.modelPaid', 'generation.freeModelHint', 'msg.generation.planModel', 'generation.noModels', 'generation.videoUnavailable', 'generation.videoLabel', 'generation.promptCount', 'generation.ideaPlaceholder', 'generation.examplesLabel', 'generation.example.salon', 'generation.example.salonPrompt', 'generation.example.nails', 'generation.example.nailsPrompt', 'generation.example.coffee', 'generation.example.coffeePrompt', 'generation.example.fashion', 'generation.example.fashionPrompt', 'generation.style', 'generation.style.none', 'generation.style.cinematic', 'generation.style.ad', 'generation.style.ugc', 'generation.createVideo', 'generation.costOne', 'generation.previewEmpty', 'generation.previewProgress', 'generation.previewEstimate', 'generation.previewFailed', 'generation.openDetails', 'generation.recentTitle', 'generation.recentEmpty', 'generation.reuse'] as const;
+  const keys = ['msg.generation.modelUnavailable', 'msg.generation.noProject', 'generation.createTitle', 'generation.createSubtitle', 'generation.model', 'generation.modelPicker', 'generation.modelPaid', 'generation.freeModelHint', 'msg.generation.planModel', 'msg.generation.planModelLimit', 'generation.noModels', 'generation.videoUnavailable', 'generation.videoLabel', 'generation.promptCount', 'generation.ideaPlaceholder', 'generation.examplesLabel', 'generation.example.salon', 'generation.example.salonPrompt', 'generation.example.nails', 'generation.example.nailsPrompt', 'generation.example.coffee', 'generation.example.coffeePrompt', 'generation.example.fashion', 'generation.example.fashionPrompt', 'generation.style', 'generation.style.none', 'generation.style.cinematic', 'generation.style.ad', 'generation.style.ugc', 'generation.createVideo', 'generation.costOne', 'generation.previewEmpty', 'generation.previewProgress', 'generation.previewEstimate', 'generation.previewFailed', 'generation.openDetails', 'generation.recentTitle', 'generation.recentEmpty', 'generation.reuse'] as const;
   for (const locale of ['ru', 'en', 'kk'] as const) for (const key of keys) expect(dictionaries[locale][key]?.trim(), `${locale}:${key}`).toBeTruthy();
 });
 

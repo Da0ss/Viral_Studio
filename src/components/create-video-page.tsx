@@ -15,8 +15,8 @@ interface EnqueueResponse { jobId?: unknown; error?: unknown }
 interface AdvanceResponse { status?: unknown }
 
 const pricedModels = videoModels.filter(model => model.priced);
-// LTX is the cheapest model, so the first (free) video uses it unless the user picks another.
-const defaultModel = pricedModels.find(model => model.id === 'ltx')?.id ?? pricedModels[0]?.id ?? '';
+// Kling is the cheapest model and the one on Free, so the first (free) video uses it unless the user picks another.
+const defaultModel = pricedModels.find(model => model.id === 'kling')?.id ?? pricedModels[0]?.id ?? '';
 
 // Style is sent as a short English hint after the user's own text: the generate API takes only a prompt.
 export const createStyles = [
@@ -39,7 +39,7 @@ export const createExamples = [
 
 // Providers report no progress, so the bar is an estimate from typical run times. It stops at 95%
 // until the job really finishes.
-const expectedSeconds: Record<string, number> = { ltx: 90, minimax: 240, kling: 300, seedance: 360 };
+const expectedSeconds: Record<string, number> = { kling: 300, seedance: 360 };
 export function estimatePercent(elapsedMs: number, model: string) {
   const total = (expectedSeconds[model] ?? 240) * 1000;
   return Math.max(1, Math.min(95, Math.round((elapsedMs / total) * 100)));
@@ -239,7 +239,7 @@ export default function CreateVideoPage({ projects, plan = null, recent = [], st
               {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
             </select>
           </label>}
-          {pricedModels.some(item => !allowed(item.id)) && <small className="create-studio__model-hint">{t('generation.freeModelHint')}{' '}<Link href="/pricing">{t('generation.upgrade')}</Link></small>}
+          {(plan?.free || pricedModels.some(item => !allowed(item.id))) && <small className="create-studio__model-hint">{t('generation.freeModelHint')}{' '}<Link href="/pricing">{t('generation.upgrade')}</Link></small>}
         </div>
         <div className="create-studio__submit">
           <button className="cta" type="submit" disabled={busy || !prompt.trim()}>

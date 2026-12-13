@@ -1,6 +1,13 @@
 -- B1: a cancelling job whose provider request already completed is saved and charged;
 -- a cancel that cannot be settled is parked as uncertain with the reservation kept.
 begin;
+
+-- Fixtures (20261213180000): LTX is retired and Free has 1 video a month. This suite tests the job
+-- lifecycle, so inside its own transaction the legacy LTX model is enabled again and the owner fixture is
+-- on Studio. Plan limits and retired models are covered in billing_acceptance.sql.
+update private.generation_models set enabled = true where model_key = 'Lightricks/LTX-Video-0.9.7-distilled';
+insert into private.billing_subscriptions(user_id,plan,provider,status,provider_subscription_id,current_period_start,current_period_end)
+  values ('11111111-1111-4111-8111-111111111111','studio','kaspi','active','kaspi-VS-FIXTUR',now()-interval '1 day',now()+interval '30 days');
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111"}',true);
 select * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b1b1b1b1-0000-4000-8000-000000000001','B1 cancelled but completed');

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ admin: vi.fn(), rpc: vi.fn() }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.admin }));
 
-import { billingPlans, isModelOnPlan, isPaidPlan } from '@/lib/billing-plans';
+import { billingPlans, isModelOnPlan, isPaidPlan, modelLimitOnPlan } from '@/lib/billing-plans';
 import { isBillingAdmin, getKaspiPayUrl } from '@/lib/billing';
 import { safeError } from '@/lib/generation-errors';
 import { createCheckoutSession, subscriptionToApplyArgs, verifyStripeSignature, type StripeSubscription } from '@/lib/stripe';
@@ -27,11 +27,15 @@ describe('plan catalogue', () => {
     // A later migration raised the paid-plan budgets; the UI must show the effective values.
     const raised = readFileSync('supabase/migrations/20261206140000_raise_paid_plan_budgets.sql', 'utf8');
     // Another later migration set video counts on the paid plans.
-    const limits = readFileSync('supabase/migrations/20261213050000_paid_plan_video_limits.sql', 'utf8');
+    const limits = readFileSync('supabase/migrations/20261213050000_paid_plan_video_limits.sql', 'utf8')
+      // and the Free video count and budget were set again when LTX and MiniMax were retired.
+      + readFileSync('supabase/migrations/20261213180000_retire_ltx_minimax_free_model_limits.sql', 'utf8');
+    const retired = readFileSync('supabase/migrations/20261213180000_retire_ltx_minimax_free_model_limits.sql', 'utf8');
     for (const plan of billingPlans) {
       const row = new RegExp(`\\('${plan.id}', (\\d+), (null|\\d+), (\\d+), (\\d+)\\)`).exec(sql);
       expect(row, plan.id).not.toBeNull();
-      const override = new RegExp(`set monthly_budget_micro_usd = (\\d+),[^;]*where plan = '${plan.id}'`).exec(raised);
+      const latest = new RegExp(`monthly_budget_micro_usd = (\\d+),[^;]*where plan = '${plan.id}'`).exec(retired);
+      const override = latest ?? new RegExp(`set monthly_budget_micro_usd = (\\d+),[^;]*where plan = '${plan.id}'`).exec(raised);
       expect(Number(override?.[1] ?? row![1])).toBe(plan.budgetUsd * 1_000_000);
       const limit = new RegExp(`set monthly_generation_limit = (\\d+),[^;]*where plan = '${plan.id}'`).exec(limits);
       expect(limit ? Number(limit[1]) : row![2] === 'null' ? null : Number(row![2])).toBe(plan.generationLimit);
@@ -39,16 +43,21 @@ describe('plan catalogue', () => {
       expect(Number(row![4])).toBe(plan.priceKzt);
     }
   });
-  it('caps the price of one Free video so that three videos fit the Free budget', () => {
-    const sql = readFileSync('supabase/migrations/20261213170000_free_plan_low_cost_models.sql', 'utf8');
-    const cap = /set max_model_cost_micro_usd = (\d+),[^;]*where plan = 'free'/.exec(sql);
-    expect(cap).not.toBeNull();
+  it('limits Free to 1 Seedance and 2 Kling videos, which fit the Free budget exactly', () => {
+    const sql = readFileSync('supabase/migrations/20261213180000_retire_ltx_minimax_free_model_limits.sql', 'utf8');
+    expect(sql).toMatch(/max_model_cost_micro_usd = null,[^;]*where plan = 'free'/);
+    const rows = [...sql.matchAll(/\('free', '(\w+)', (\d+)\)/g)].map(match => [match[1], Number(match[2])]);
     const free = billingPlans.find(plan => plan.id === 'free')!;
-    expect(free.maxModelCostUsd).toBe(Number(cap![1]) / 1_000_000);
-    expect(Number(free.maxModelCostUsd) * free.generationLimit).toBeLessThanOrEqual(free.budgetUsd);
-    expect(isModelOnPlan('free', 0.05)).toBe(true);
-    expect(isModelOnPlan('free', 0.5)).toBe(false);
-    expect(isModelOnPlan('free', 1.6)).toBe(false);
+    expect(Object.fromEntries(rows)).toEqual(free.modelLimits);
+    expect(free.maxModelCostUsd).toBeNull();
+    // 1 x $1.60 + 2 x $0.70 = $3.00, and the model counts add up to the plan's video count.
+    const limits = free.modelLimits!;
+    expect(1.6 * limits.seedance + 0.7 * limits.kling).toBeCloseTo(free.budgetUsd);
+    expect(limits.seedance + limits.kling).toBe(free.generationLimit);
+    expect(modelLimitOnPlan('free', 'seedance')).toBe(1);
+    expect(modelLimitOnPlan('free', 'kling')).toBe(2);
+    expect(modelLimitOnPlan('pro', 'seedance')).toBeNull();
+    expect(isModelOnPlan('free', 1.6)).toBe(true);
     expect(isModelOnPlan('pro', 1.6)).toBe(true);
     expect(isModelOnPlan('studio', 1.6)).toBe(true);
   });

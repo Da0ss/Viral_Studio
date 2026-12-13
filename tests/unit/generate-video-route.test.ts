@@ -13,7 +13,7 @@ import { videoModelIds, videoModels } from '@/lib/video-models';
 const prompt = 'A calm lake at sunrise with drifting mist';
 const projectId = '3f1c2b4e-5a6d-4e7f-8a9b-0c1d2e3f4a5b';
 const requestId = '9b2c7d1e-4f3a-4b5c-8d6e-7f8091a2b3c4';
-const valid = { prompt, model: 'ltx', projectId, requestId };
+const valid = { prompt, model: 'kling', projectId, requestId };
 const call = (body: unknown, origin: string | null = 'https://app.test') => POST(new Request('https://app.test/api/generate-video', {
   method: 'POST',
   headers: origin ? { Origin: origin, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' },
@@ -62,7 +62,7 @@ it('returns 401 for an unauthenticated caller', async () => {
   expect(mocks.rpc).not.toHaveBeenCalled();
 });
 
-it.each(['LTX-Video', 'Kling Video (Kuaishou)', '__proto__', '', 42])('rejects unknown model %j with 400', async (model) => {
+it.each(['ltx', 'minimax', 'LTX-Video', 'Kling Video (Kuaishou)', '__proto__', '', 42])('rejects unknown model %j with 400', async (model) => {
   const response = await call({ ...valid, model });
   expect(response.status).toBe(400);
   expect(await response.json()).toEqual({ error: 'msg.generation.checkInput' });
@@ -75,8 +75,8 @@ it.each([
   ['long prompt', { ...valid, prompt: 'x'.repeat(2001) }],
   ['extra field', { ...valid, endpoint: 'evil' }],
   ['missing model', { prompt, projectId, requestId }],
-  ['missing projectId', { prompt, model: 'ltx', requestId }],
-  ['missing requestId', { prompt, model: 'ltx', projectId }],
+  ['missing projectId', { prompt, model: 'kling', requestId }],
+  ['missing requestId', { prompt, model: 'kling', projectId }],
   ['bad projectId', { ...valid, projectId: 'nope' }],
   ['bad requestId', { ...valid, requestId: 'nope' }],
 ])('rejects %s with 400', async (_name, body) => {
@@ -115,11 +115,11 @@ it.each(['kling', 'seedance'])('enqueues the enabled model %s', async (model) =>
 });
 
 it('enqueues with the user client and returns 202 with the job shape', async () => {
-  const response = await call({ ...valid, model: 'minimax' });
+  const response = await call({ ...valid, model: 'seedance' });
   expect(response.status).toBe(202);
   expect(await response.json()).toEqual({ jobId: 'job-1', status: 'queued', reused: false });
   expect(mocks.rpc).toHaveBeenCalledWith('create_generation_job', {
-    target_project: projectId, request_key: requestId, generation_prompt: prompt, model_key: 'minimax',
+    target_project: projectId, request_key: requestId, generation_prompt: prompt, model_key: 'seedance',
   });
   expect(fetchMock).not.toHaveBeenCalled();
 });
@@ -135,6 +135,7 @@ it.each([
   ['Plan generation limit reached', 402, 'msg.generation.planLimit'],
   ['Plan monthly budget used up', 402, 'msg.generation.planBudget'],
   ['Plan model unavailable', 402, 'msg.generation.planModel'],
+  ['Plan model limit reached', 402, 'msg.generation.planModelLimit'],
   ['budget exhausted', 429, 'msg.generation.budgetExhausted'],
   ['Personal daily generation limit reached', 429, 'msg.generation.personalLimit'],
   ['media quota exceeded', 429, 'msg.generation.quota'],
@@ -184,8 +185,8 @@ it('schedules the first advance step via after() and logs failures without the p
 });
 
 it('keeps the allow-list in sync with the registry', () => {
-  expect([...videoModelIds].sort()).toEqual(['kling', 'ltx', 'minimax', 'seedance']);
-  expect(videoModels.filter((model) => model.priced).map((model) => model.id).sort()).toEqual(['kling', 'ltx', 'minimax', 'seedance']);
+  expect([...videoModelIds].sort()).toEqual(['kling', 'seedance']);
+  expect(videoModels.filter((model) => model.priced).map((model) => model.id).sort()).toEqual(['kling', 'seedance']);
 });
 
 // ---- Additional branch coverage ----
