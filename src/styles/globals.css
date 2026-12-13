@@ -113,7 +113,8 @@ dialog.project-modal{display:block;inset:0;margin:auto;width:min(calc(100% - 36p
 .plan h2 { margin: 0; font-size: 40px; letter-spacing: -1.5px; font-weight: 900; }
 .plan-for { color: #55555b; margin: 10px 0 18px; line-height: 1.45; min-height: 46px; }
 .plan-price { margin: 0; display: flex; align-items: baseline; gap: 8px; }
-.plan-price b { font-size: 64px; letter-spacing: -3px; line-height: 1; }
+/* Tenge prices are longer than dollar ones (10 000 ₸): the size follows the card width and the price never wraps. */
+.plan-price b { font-size: clamp(40px, 4.4vw, 56px); letter-spacing: -2px; line-height: 1; white-space: nowrap; }
 .plan-price span, .plan-kzt { color: var(--muted); font-size: 14px; }
 .plan-kzt { margin: 8px 0 0; }
 .plan ul { list-style: none; margin: 22px 0 26px; padding: 0; border-top: 1px solid var(--line); }

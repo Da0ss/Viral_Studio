@@ -19,6 +19,8 @@ interface HeaderProps { user: { email?: string | null; name?: string } | null; b
 export function Header({ user, billingAdmin = false, hasCabinet = false, unreadNotifications = 0 }: HeaderProps) {
   const pathname = usePathname();
   const { t } = useI18n();
+  // A guest sees only the public pricing link: the app pages (Create, Projects, Team, Media) all lead to sign-in.
+  const links = user ? navigation : navigation.filter(item => item.href === '/pricing');
   const [isMobileMenuOpen, setMobileMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -38,7 +40,7 @@ export function Header({ user, billingAdmin = false, hasCabinet = false, unreadN
         <b>Pop</b><span>Lab</span><em>{t('nav.taglineLine1')}<br />{t('nav.taglineLine2')}</em>
       </Link>
       <nav className="desktop-nav" aria-label={t('nav.main')}>
-        {navigation.map((item) => <Link key={item.href} className={pathname === item.href ? 'active' : ''} aria-current={pathname === item.href ? 'page' : undefined} href={item.href}>{t(item.key)}</Link>)}
+        {links.map((item) => <Link key={item.href} className={pathname === item.href ? 'active' : ''} aria-current={pathname === item.href ? 'page' : undefined} href={item.href}>{t(item.key)}</Link>)}
       </nav>
       <div className="account">
         {user && <Link className="icon-button" href="/projects" aria-label={t('nav.search')}><i className="icon ph ph-magnifying-glass" aria-hidden="true" /></Link>}
@@ -51,7 +53,7 @@ export function Header({ user, billingAdmin = false, hasCabinet = false, unreadN
         <button ref={menuButton} className="mobile-menu" type="button" onClick={() => setMobileMenuOpen((value) => !value)} aria-label={t(isMobileMenuOpen ? 'nav.closeMenu' : 'nav.openMenu')} aria-expanded={isMobileMenuOpen} aria-controls="mobile-nav"><i className={`icon ph ph-${isMobileMenuOpen ? 'x' : 'list'}`} aria-hidden="true" /></button>
       </div>
       <nav id="mobile-nav" className={`mobile-nav ${isMobileMenuOpen ? 'open' : ''}`} aria-label={t('nav.mobile')}>
-        {navigation.map((item) => <Link key={item.href} href={item.href} onClick={() => setMobileMenuOpen(false)}>{t(item.key)}</Link>)}
+        {links.map((item) => <Link key={item.href} href={item.href} onClick={() => setMobileMenuOpen(false)}>{t(item.key)}</Link>)}
         {user ? <>{hasCabinet && <Link href={'/cabinet' as Route} onClick={() => setMobileMenuOpen(false)}>{t('nav.cabinet')}</Link>}<Link href={'/generations' as Route} onClick={() => setMobileMenuOpen(false)}>{t('nav.history')}</Link><Link href="/profile" onClick={() => setMobileMenuOpen(false)}>{t('nav.profileLabel')}</Link><form action={logout}><button className="mobile-logout" type="submit">{t('nav.logout')}</button></form></> : <><Link href="/login" onClick={() => setMobileMenuOpen(false)}>{t('nav.login')}</Link><Link className="mobile-register" href="/register" onClick={() => setMobileMenuOpen(false)}>{t('auth.register.submit')}</Link></>}
       </nav>
     </header>

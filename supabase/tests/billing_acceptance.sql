@@ -23,12 +23,15 @@ do $$ begin
     or not exists(select 1 from private.billing_plans where plan='pro' and monthly_budget_micro_usd=7000000 and monthly_generation_limit=5 and price_usd_cents=1000)
     or not exists(select 1 from private.billing_plans where plan='studio' and monthly_budget_micro_usd=14000000 and monthly_generation_limit=10 and price_usd_cents=2000)
     then raise exception 'Plan seeds wrong'; end if;
-  -- 20261213180000: no plan caps the price of one video; Free has 1 Seedance and 2 Kling videos, paid plans no model limits.
+  -- 20261213180000: no plan caps the price of one video; Free has 1 Seedance and 2 Kling videos.
+  -- 20261213190000: Pro has at most 2 Seedance videos, Studio at most 4; Kling is not limited on paid plans.
   if exists(select 1 from private.billing_plans where max_model_cost_micro_usd is not null)
     then raise exception 'Plan model caps wrong'; end if;
-  if (select count(*) from private.billing_plan_model_limits) <> 2
+  if (select count(*) from private.billing_plan_model_limits) <> 4
     or not exists(select 1 from private.billing_plan_model_limits where plan='free' and model_key='seedance' and monthly_limit=1)
     or not exists(select 1 from private.billing_plan_model_limits where plan='free' and model_key='kling' and monthly_limit=2)
+    or not exists(select 1 from private.billing_plan_model_limits where plan='pro' and model_key='seedance' and monthly_limit=2)
+    or not exists(select 1 from private.billing_plan_model_limits where plan='studio' and model_key='seedance' and monthly_limit=4)
     then raise exception 'Plan model limits wrong'; end if;
   -- 20261213180000: LTX and MiniMax are retired, only Kling and Seedance stay enabled.
   if exists(select 1 from private.generation_models where enabled and model_key not in ('kling','seedance'))
@@ -128,7 +131,7 @@ do $$ declare msg text; status record; begin
   select * into status from public.get_my_billing_status();
   if status.plan <> 'studio' or status.source <> 'kaspi' or status.generation_limit is distinct from 10 or status.pending_reference is not null then
     raise exception 'Studio status wrong: %', status; end if;
-  -- Active jobs from the Free month count: 2 Kling and 1 Seedance (3000000). Studio has no model limits, so a second
+  -- Active jobs from the Free month count: 2 Kling and 1 Seedance (3000000). Studio allows 4 Seedance videos, so a second
   -- Seedance video fits in 4600000; the next video does not.
   perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000006','Billing studio prompt one','seedance');
   begin perform * from public.create_generation_job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b111ab00-0000-4000-8000-000000000007','Billing studio prompt two','kling');

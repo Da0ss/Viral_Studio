@@ -37,6 +37,10 @@ export const createExamples = [
   { label: 'generation.example.fashion', prompt: 'generation.example.fashionPrompt' },
 ] as const satisfies readonly { label: MessageKey; prompt: MessageKey }[];
 
+// Clients pick a quality, not a provider: no model names and no dollar prices on the page.
+const qualityLabels: Record<string, MessageKey> = { kling: 'generation.quality.kling', seedance: 'generation.quality.seedance' };
+const qualityLabel = (id: string): MessageKey => qualityLabels[id] ?? 'generation.quality.kling';
+
 // Providers report no progress, so the bar is an estimate from typical run times. It stops at 95%
 // until the job really finishes.
 const expectedSeconds: Record<string, number> = { kling: 300, seedance: 360 };
@@ -57,7 +61,7 @@ export function ideaFromPrompt(prompt: string): { idea: string; style: StyleId }
   return { idea: prompt, style: 'none' };
 }
 
-export interface CreatePlanSummary { generationsLeft: number | null; generationLimit: number | null; usedPercent: number; free?: boolean; allowedModels?: readonly VideoModelId[] }
+export interface CreatePlanSummary { generationsLeft: number | null; generationLimit: number | null; usedPercent: number; free?: boolean; allowedModels?: readonly VideoModelId[]; premiumLimit?: number | null }
 export interface CreateRecentItem { id: string; status: string; dispatch_state: string; prompt: string; hasResult: boolean; created_at: string }
 type Job = { id: string; model: string; status: string; videoUrl: string | null };
 
@@ -223,11 +227,11 @@ export default function CreateVideoPage({ projects, plan = null, recent = [], st
             title={t(example.prompt)} onClick={() => fillExample(t(example.prompt))}>{t(example.label)}</button>)}
         </div>
         <div className="create-studio__settings">
-          <label className="create-studio__setting"><span>{t('generation.model')}</span>
+          <label className="create-studio__setting"><span>{t('generation.quality')}</span>
             <select value={model} onChange={event => setModel(event.target.value as VideoModelId)} disabled={loading}>
               {pricedModels.map(item => allowed(item.id)
-                ? <option key={item.id} value={item.id}>{item.name} · {item.cost}</option>
-                : <option key={item.id} value={item.id} disabled>{t('generation.modelPaid', { name: item.name })}</option>)}
+                ? <option key={item.id} value={item.id}>{t(qualityLabel(item.id))}</option>
+                : <option key={item.id} value={item.id} disabled>{t('generation.modelPaid', { name: t(qualityLabel(item.id)) })}</option>)}
             </select>
           </label>
           <label className="create-studio__setting"><span>{t('generation.style')}</span>
@@ -240,7 +244,8 @@ export default function CreateVideoPage({ projects, plan = null, recent = [], st
               {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
             </select>
           </label>}
-          {(plan?.free || pricedModels.some(item => !allowed(item.id))) && <small className="create-studio__model-hint">{t('generation.freeModelHint')}{' '}<Link href="/pricing">{t('generation.upgrade')}</Link></small>}
+          {(plan?.free || pricedModels.some(item => !allowed(item.id))) ? <small className="create-studio__model-hint">{t('generation.freeModelHint')}{' '}<Link href="/pricing">{t('generation.upgrade')}</Link></small>
+            : typeof plan?.premiumLimit === 'number' && <small className="create-studio__model-hint">{t('generation.premiumHint', { count: plan.premiumLimit })}</small>}
         </div>
         <div className="create-studio__submit">
           <button className="cta" type="submit" disabled={busy || !prompt.trim()}>

@@ -4,7 +4,7 @@ import { getOrganizations } from '@/lib/projects';
 import { createClient, getCurrentUser } from '@/lib/supabase/server';
 import CreateVideoPage from '@/components/create-video-page';
 import { getBillingStatus } from '@/lib/billing';
-import { isModelOnPlan } from '@/lib/billing-plans';
+import { isModelOnPlan, modelLimitOnPlan } from '@/lib/billing-plans';
 import { videoModels } from '@/lib/video-models';
 import { getRecentGenerations } from '@/lib/generations';
 import { parseStarterNiche } from '@/lib/onboarding';
@@ -66,6 +66,8 @@ export default async function CreatePage({ searchParams }: { searchParams: Promi
     // Models above the plan's price per video are shown but cannot be picked. Free has per-model counts instead
     // (1 Seedance, 2 Kling), checked by the database when the job is created.
     allowedModels: videoModels.filter(model => isModelOnPlan(billing.plan, model.costUsd)).map(model => model.id),
+    // Pro and Studio limit «Премиум со звуком» (Seedance) per month; the page says how many.
+    premiumLimit: modelLimitOnPlan(billing.plan, 'seedance'),
   } : null;
   return <CreateVideoPage projects={projects} plan={plan} recent={recent} starter={starter} reusePrompt={reusePrompt} firstVideo={firstVideo} />;
 }

@@ -6,10 +6,12 @@
 // maxModelCostUsd is the most one video may cost on the plan (null: any model), from migration 20261213170000.
 // modelLimits is the number of videos of one model per period (private.billing_plan_model_limits, migration
 // 20261213180000): Free has 1 Seedance ($1.60) and 2 Kling ($0.70) videos, which is exactly its $3 budget.
+// Pro and Studio keep their $7 and $14 budgets and limit Seedance instead (migration 20261213190000):
+// Pro at most 2 of its 5 videos ($5.30 at most), Studio at most 4 of its 10 ($10.60 at most). Kling is not limited.
 export const billingPlans = [
   { id: 'free', priceUsd: 0, priceKzt: 0, budgetUsd: 3, generationLimit: 3, maxModelCostUsd: null, modelLimits: { seedance: 1, kling: 2 } },
-  { id: 'pro', priceUsd: 10, priceKzt: 5000, budgetUsd: 7, generationLimit: 5, maxModelCostUsd: null, modelLimits: null },
-  { id: 'studio', priceUsd: 20, priceKzt: 10000, budgetUsd: 14, generationLimit: 10, maxModelCostUsd: null, modelLimits: null },
+  { id: 'pro', priceUsd: 10, priceKzt: 5000, budgetUsd: 7, generationLimit: 5, maxModelCostUsd: null, modelLimits: { seedance: 2 } },
+  { id: 'studio', priceUsd: 20, priceKzt: 10000, budgetUsd: 14, generationLimit: 10, maxModelCostUsd: null, modelLimits: { seedance: 4 } },
 ] as const;
 
 export type BillingPlanId = (typeof billingPlans)[number]['id'];
