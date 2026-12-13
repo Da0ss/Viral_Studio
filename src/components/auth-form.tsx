@@ -6,6 +6,9 @@ import { useActionState, useEffect, useId, useRef, useState, type InputHTMLAttri
 import { initialAuthState, type AuthState } from '@/lib/auth/types';
 import { useI18n } from '@/components/locale-provider';
 import { trackEvent } from '@/lib/analytics-events';
+import { CodeCells, type CodeCellsStatus } from '@/components/code-cells';
+import { EMAIL_CODE_LENGTH, isInternalPath } from '@/lib/auth/code';
+import { navigateTo } from '@/lib/navigate';
 
 type AuthAction = (state: AuthState, formData: FormData) => Promise<AuthState>;
 
@@ -81,44 +84,69 @@ export function AuthForm({ action, submitLabel, mode, next, requireTotp = false,
       <button className="cta" type="submit" disabled={isPending}><span>{isPending ? t('auth.wait') : submitLabel}</span><i className="icon ph ph-arrow-right" /></button>
     </form>
     {/* Outside the sign-up form: forms cannot nest. It uses the email that the sign-up returned, not the field's current text. */}
-    {dialogOpen && verifyAction && resendAction && <CodeDialog key={state.email} title={t('auth.confirm.title')} text={t('auth.confirm.text', { email: state.email ?? '' })} email={state.email ?? ''} next={next} verifyAction={verifyAction} resendAction={resendAction} onClose={() => setClosedFor(state)} />}
+    {dialogOpen && verifyAction && resendAction && <CodeDialog key={state.email} eyebrow={t('auth.confirm.eyebrow')} title={t('auth.confirm.title')} text={t('auth.confirm.text', { email: state.email ?? '' })} email={state.email ?? ''} next={next} verifyAction={verifyAction} resendAction={resendAction} onClose={() => setClosedFor(state)} />}
     {!verifyAction && resendAction && state.code === 'confirm_email' && state.success && <ResendConfirmationForm key={state.email} action={resendAction} email={state.email ?? ''} next={next} message={state.success} />}
     </>
   );
 }
 
-interface CodeDialogProps { title: string; text: string; email: string; next?: string; verifyAction: AuthAction; resendAction: AuthAction; onClose: () => void; /** The send's own answer, shown as status until a resend replaces it. */ message?: string }
+interface CodeDialogProps { eyebrow: string; title: string; text: string; email: string; next?: string; verifyAction: AuthAction; resendAction: AuthAction; onClose: () => void; /** The send's own answer, shown as status until a resend replaces it. */ message?: string }
+type VerifyState = AuthState & { attempt?: number };
 
 /**
- * Step 2 of sign-up and of password reset: a modal over the page asks for the emailed code.
- * A verified code redirects (sign-up: into the app; reset: to the new-password page). The resend button waits 60 seconds.
+ * Step 2 of sign-up and of password reset: a modal over the page asks for the emailed code, one cell per digit.
+ * The last digit sends the code. A verified code turns the cells green, then opens the next page
+ * (sign-up: into the app; reset: the new-password page). A wrong one turns them red. The resend button waits 60 seconds.
  */
-export function CodeDialog({ title, text, email, next, verifyAction, resendAction, onClose, message }: CodeDialogProps) {
+export function CodeDialog({ eyebrow, title, text, email, next, verifyAction, resendAction, onClose, message }: CodeDialogProps) {
   const { t, tm } = useI18n();
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [state, formAction, isPending] = useActionState(verifyAction, initialAuthState);
+  const form = useRef<HTMLFormElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  // `attempt` counts answers, so a second wrong code shakes the cells again.
+  const [state, formAction, isPending] = useActionState(async (previous: VerifyState, formData: FormData): Promise<VerifyState> => ({ ...(await verifyAction(previous, formData)), attempt: (previous.attempt ?? 0) + 1 }), {} as VerifyState);
   // Controlled: React resets uncontrolled fields after each form action, which would erase a mistyped code.
   const [code, setCode] = useState('');
+  // The red state ends with the first change to the wrong code.
+  const [editedAfter, setEditedAfter] = useState<VerifyState | null>(null);
+  const verifiedPath = isInternalPath(state.redirectTo) ? state.redirectTo : undefined;
+  const showError = Boolean(state.error) && editedAfter !== state && !isPending;
+  const status: CodeCellsStatus = verifiedPath ? 'success' : isPending ? 'checking' : showError ? 'error' : 'idle';
+  const statusText = verifiedPath ? tm(state.success ?? 'msg.auth.codeVerified') : showError && state.error ? (state.error === 'msg.auth.codeInvalid' ? t('auth.otp.wrong') : tm(state.error)) : undefined;
   useEffect(() => {
     const element = dialog.current; const trigger = document.activeElement as HTMLElement | null;
     // jsdom has no showModal; the open attribute is the fallback there.
     if (element && typeof element.showModal === 'function' && !element.open) element.showModal(); else element?.setAttribute('open', '');
     return () => { element?.close?.(); if (trigger?.isConnected) trigger.focus(); };
   }, []);
+  // After a wrong code, select it whole, so the next digit typed or pasted starts a new code.
+  useEffect(() => { if (showError) { input.current?.focus(); input.current?.select(); } }, [showError, state]);
+  // Let the green cells show, then open the next page with a full load, so it reads the new auth cookies.
+  useEffect(() => {
+    if (!verifiedPath) return;
+    const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const id = setTimeout(() => navigateTo(verifiedPath), reduceMotion ? 300 : 900);
+    return () => clearTimeout(id);
+  }, [verifiedPath]);
+  const busy = isPending || Boolean(verifiedPath);
   // A click on the dialog element itself (not its content) is a click on the backdrop.
   return (
     <dialog ref={dialog} className="project-modal signup-code-dialog" aria-labelledby={titleId}
       onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="signup-code-dialog__body">
+        <small className="signup-code-dialog__eyebrow">{eyebrow}</small>
         <h2 id={titleId}>{title}</h2>
         <p>{text}</p>
-        <form className="auth-form" action={formAction}>
+        <form ref={form} className="auth-form" action={formAction}>
           <input type="hidden" name="email" value={email} />
           {next && <input type="hidden" name="next" value={next} />}
-          <label>{t('auth.code')}<input name="code" type="text" inputMode="numeric" autoComplete="one-time-code" required autoFocus disabled={isPending} value={code} onChange={(event) => setCode(event.target.value)} /></label>
-          {state.error && <p className="auth-message error" role="alert">{tm(state.error)}</p>}
-          <button className="cta" type="submit" disabled={isPending}><span>{isPending ? t('auth.wait') : t('auth.verifyCode')}</span><i className="icon ph ph-arrow-right" aria-hidden="true" /></button>
+          <CodeCells inputRef={input} value={code} length={EMAIL_CODE_LENGTH} status={status} statusText={statusText} attempt={state.attempt}
+            label={t('auth.code')} hint={t('auth.otp.hint')} autoFocus disabled={Boolean(verifiedPath)}
+            onChange={(digits) => { setCode(digits); if (state.error) setEditedAfter(state); }}
+            // Submit after React has put the cleaned digits into the input, not the raw paste.
+            onComplete={() => { if (!busy) setTimeout(() => form.current?.requestSubmit(), 0); }} />
+          <button className="cta" type="submit" disabled={busy}><span>{isPending ? t('auth.wait') : t('auth.verifyCode')}</span><i className="icon ph ph-arrow-right" aria-hidden="true" /></button>
         </form>
         <ResendConfirmationForm action={resendAction} email={email} next={next} message={message} />
         <button className="text-button signup-code-dialog__close" type="button" onClick={onClose}>{t('auth.confirm.close')}</button>
@@ -193,7 +221,7 @@ function EmailCodeDialogForm({ sendCode, verifyCode }: Omit<EmailCodeFormProps, 
       {sentTo && !dialogOpen && <button className="text-button" type="button" onClick={() => setClosedFor(null)}>{t('auth.confirm.reopen')}</button>}
       <button className="cta" type="submit" disabled={isSending}><span>{isSending ? t('auth.wait') : t('auth.sendCode')}</span><i className="icon ph ph-arrow-right" aria-hidden="true" /></button>
     </form>
-    {dialogOpen && sentTo && <CodeDialog key={sentTo} title={t('auth.resetCode.title')} text={t('auth.resetCode.text', { email: sentTo })} message={state.success} email={sentTo} verifyAction={verifyCode} resendAction={sendCode} onClose={() => setClosedFor(state)} />}
+    {dialogOpen && sentTo && <CodeDialog key={sentTo} eyebrow={t('auth.resetCode.eyebrow')} title={t('auth.resetCode.title')} text={t('auth.resetCode.text', { email: sentTo })} message={state.success} email={sentTo} verifyAction={verifyCode} resendAction={sendCode} onClose={() => setClosedFor(state)} />}
     </>
   );
 }
