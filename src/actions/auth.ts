@@ -78,6 +78,29 @@ export async function register(_: AuthState, formData: FormData): Promise<AuthSt
 }
 
 /**
+ * Sign-up, step 2: verifies the code from the confirmation email (`{{ .Token }}` in the Confirm signup template)
+ * on the user's own (cookie) client, which confirms the address and signs them in.
+ * The confirmation link in the same email still works through /auth/callback.
+ */
+export async function verifySignupCode(_: AuthState, formData: FormData): Promise<AuthState> {
+  const email = String(formData.get('email') || '').trim().toLowerCase();
+  const code = String(formData.get('code') || '').replace(/\s+/g, '');
+  if (!/^\S+@\S+\.\S+$/.test(email)) return { error: 'msg.auth.invalidEmail' };
+  if (!code) return { error: 'msg.auth.codeRequired' };
+  if (!/^\d{6,10}$/.test(code)) return { error: 'msg.auth.codeInvalid' };
+  const supabase = await getAuthClient();
+  if (!supabase) return { error: configurationMessage };
+  try {
+    const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type: 'email' });
+    if (error || !data?.session) return { error: error?.status === 429 ? 'msg.auth.rateLimited' : 'msg.auth.codeInvalid' };
+  } catch { return { error: 'msg.auth.registerNetworkFailed' }; }
+  await queueAnalyticsEvent('sign_up');
+  revalidatePath('/', 'layout');
+  // Redirect outside try/catch: redirect() throws by design.
+  redirect(nextPath(formData));
+}
+
+/**
  * Sends the sign-up confirmation email again, from the "check your email" screen.
  * GoTrue limits how often it sends; a 429 (over_email_send_rate_limit) gets its own message.
  */
