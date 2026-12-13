@@ -4,6 +4,7 @@ import type { MessageKey } from '@/lib/i18n/messages';
 import { requestVideoRevision } from '@/actions/agency-client';
 import { canRequestRevision, type CabinetNotice, type ClientDeal, type ClientDealDetail } from '@/lib/agency-client';
 import type { AgencyDeliverable, DealStatus } from '@/lib/agency';
+import { PendingButton } from '@/components/pending-button';
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string;
 export type CabinetState = 'ok' | 'notReady' | 'failed';
@@ -87,7 +88,7 @@ function VideoItem({ t, locale, deal, video }: { t: Translate; locale: string; d
     {open && <form className="cabinet-revision" action={requestVideoRevision}>
       <input type="hidden" name="dealId" value={deal.id} /><input type="hidden" name="deliverableId" value={video.id} />
       <label>{t('cabinet.revision.label')}<textarea name="comment" required maxLength={2000} rows={3} placeholder={t('cabinet.revision.placeholder')} /></label>
-      <button className="ghost-button" type="submit">{t(video.status === 'revisions' ? 'cabinet.revision.more' : 'cabinet.revision.submit')}</button>
+      <PendingButton className="ghost-button">{t(video.status === 'revisions' ? 'cabinet.revision.more' : 'cabinet.revision.submit')}</PendingButton>
     </form>}
   </li>;
 }

@@ -5,6 +5,10 @@ import { addAgencyDeliverable, addAgencyPayment, addAgencyVideoNote, deleteAgenc
 import { averageCheck, dealStatuses, debtOf, deliverableStatuses, packagePresets, winRate,
   type AgencyDeal, type AgencyDealDetail, type AgencyNotice, type AgencyOrganization, type AgencySummary, type DealStatus } from '@/lib/agency';
 import { marginKzt, microUsdToUsd, percent } from '@/lib/admin-metrics';
+import { PendingButton } from '@/components/pending-button';
+
+/** A fresh key for each rendered form: the database keeps one row per key, so a repeated send does not add a second one. */
+const requestKey = () => crypto.randomUUID();
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string;
 export type AgencyState = 'ok' | 'notReady' | 'failed';
@@ -39,7 +43,7 @@ function Links({ t, list = false }: { t: Translate; list?: boolean }) {
 /** The deal form, empty for a new deal or filled for an existing one. */
 function DealForm({ t, deal, organizations }: { t: Translate; deal?: AgencyDeal; organizations: AgencyOrganization[] }) {
   return <form className="agency-form" action={saveAgencyDeal}>
-    {deal && <input type="hidden" name="dealId" value={deal.id} />}
+    {deal ? <input type="hidden" name="dealId" value={deal.id} /> : <input type="hidden" name="requestKey" value={requestKey()} />}
     <label>{t('admin.agency.field.client')}<input name="clientName" required maxLength={120} defaultValue={deal?.clientName ?? ''} /></label>
     <label>{t('admin.agency.field.contact')}<input name="contact" maxLength={200} defaultValue={deal?.contact ?? ''} /></label>
     <label>{t('admin.agency.field.package')}<input name="packageName" required maxLength={60} list="agency-packages" defaultValue={deal?.packageName ?? packagePresets[0]} /></label>
@@ -59,7 +63,7 @@ function DealForm({ t, deal, organizations }: { t: Translate; deal?: AgencyDeal;
       <small>{t('admin.agency.field.organizationHint')}</small>
     </label>
     <label className="agency-form-wide">{t('admin.agency.field.notes')}<textarea name="notes" rows={3} maxLength={2000} defaultValue={deal?.notes ?? ''} /></label>
-    <div className="billing-actions agency-form-wide"><button className="ghost-button" type="submit">{t(deal ? 'admin.agency.save' : 'admin.agency.create')}</button></div>
+    <div className="billing-actions agency-form-wide"><PendingButton className="ghost-button">{t(deal ? 'admin.agency.save' : 'admin.agency.create')}</PendingButton></div>
   </form>;
 }
 
@@ -240,7 +244,7 @@ export function AgencyDealView({ t, locale, deal, organizations, notice, usdKztR
             <form className="agency-inline-form" action={setAgencyVideoUrl}>
               <input type="hidden" name="dealId" value={deal.id} /><input type="hidden" name="deliverableId" value={video.id} />
               <label>{t('admin.agency.video.link')}<input name="videoUrl" type="url" inputMode="url" maxLength={500} pattern="https://.*" placeholder="https://" defaultValue={video.videoUrl ?? ''} /></label>
-              <button className="ghost-button" type="submit">{t('admin.agency.video.saveLink')}</button>
+              <PendingButton className="ghost-button">{t('admin.agency.video.saveLink')}</PendingButton>
             </form>
             {video.notes.length > 0 && <ol className="cabinet-notes" aria-label={t('admin.agency.video.comments')}>
               {video.notes.map(note => <li key={note.id} className={`cabinet-note cabinet-note-${note.authorKind}`}>
@@ -251,15 +255,15 @@ export function AgencyDealView({ t, locale, deal, organizations, notice, usdKztR
             <form className="agency-inline-form" action={addAgencyVideoNote}>
               <input type="hidden" name="dealId" value={deal.id} /><input type="hidden" name="deliverableId" value={video.id} />
               <label>{t('admin.agency.video.reply')}<input name="body" required maxLength={2000} /></label>
-              <button className="ghost-button" type="submit">{t('admin.agency.video.sendReply')}</button>
+              <PendingButton className="ghost-button">{t('admin.agency.video.sendReply')}</PendingButton>
             </form>
           </div>
         </li>)}</ul>}
       <form className="agency-inline-form" action={addAgencyDeliverable}>
-        <input type="hidden" name="dealId" value={deal.id} />
+        <input type="hidden" name="dealId" value={deal.id} /><input type="hidden" name="requestKey" value={requestKey()} />
         <label>{t('admin.agency.video.title')}<input name="title" required maxLength={120} /></label>
         <label>{t('admin.agency.video.deadline')}<input name="deadline" type="date" /></label>
-        <button className="ghost-button" type="submit">{t('admin.agency.video.add')}</button>
+        <PendingButton className="ghost-button">{t('admin.agency.video.add')}</PendingButton>
       </form>
     </section>
 
@@ -271,11 +275,11 @@ export function AgencyDealView({ t, locale, deal, organizations, notice, usdKztR
           <div className="agency-item-actions">{deleteForm('payment', payment.id)}</div>
         </li>)}</ul>}
       <form className="agency-inline-form" action={addAgencyPayment}>
-        <input type="hidden" name="dealId" value={deal.id} />
+        <input type="hidden" name="dealId" value={deal.id} /><input type="hidden" name="requestKey" value={requestKey()} />
         <label>{t('admin.agency.payment.amount')}<input name="amountKzt" required inputMode="numeric" pattern="[0-9 ]*" /></label>
         <label>{t('admin.agency.payment.date')}<input name="paidOn" type="date" /></label>
         <label>{t('admin.agency.payment.note')}<input name="note" maxLength={200} /></label>
-        <button className="ghost-button" type="submit">{t('admin.agency.payment.add')}</button>
+        <PendingButton className="ghost-button">{t('admin.agency.payment.add')}</PendingButton>
       </form>
     </section>
 

@@ -3,6 +3,7 @@ import type { Route } from 'next';
 import { getServerTranslator } from '@/lib/i18n/server';
 import { requestAgencyPackage, withdrawAgencyRequest } from '@/actions/agency-client';
 import { noClientStatus, type CabinetNotice, type ClientStatus } from '@/lib/agency-client';
+import { PendingButton } from '@/components/pending-button';
 
 // PopLab's Instagram, as the team gave it. The agency package is sold through direct messages there.
 export const POPLAB_INSTAGRAM_URL = 'https://www.instagram.com/poplab.team?dmpr=MTQwNWNqdWVtYTlpNw%3D%3D&utm_source=qr';
@@ -62,7 +63,7 @@ export async function ServicePackage({ signedIn = false, notice = null, status =
           <label className="agency-form-wide">{t('package.request.comment')}<textarea name="comment" rows={3} maxLength={1000} placeholder={t('package.request.commentPlaceholder')} /></label>
           <p className="agency-form-wide service-package__hint">{t('package.request.hint')}</p>
           <div className="billing-actions agency-form-wide">
-            <button className="ghost-button" type="submit">{t('package.request.submit')}</button>
+            <PendingButton className="ghost-button">{t('package.request.submit')}</PendingButton>
           </div>
         </form>}
         {signedIn && status.hasCabinet && <p><Link className="text-button" href={'/cabinet' as Route}>{t('package.request.cabinet')}</Link></p>}
