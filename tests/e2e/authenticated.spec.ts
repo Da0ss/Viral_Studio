@@ -358,11 +358,10 @@ test('two real Auth users create a project, share media/chat, and receive privat
     await expect(owner.getByRole('status')).toContainText('Если аккаунт существует', { timeout: 15_000 });
     const resetCode = await waitForEmailCode(ownerEmail!, codeRequestedAt);
     const updatedPassword = `Recovered-${fixtureId.slice(0, 12)}!9`;
-    await owner.getByLabel('Код из письма').fill(resetCode);
-    // Since Next 16.4 a fetch-action redirect answers 200 with x-action-redirect (no Location); the client router navigates.
-    const verifyResponse = await performOwnerAction('/forgot-password', () => owner.getByRole('button', { name: 'Подтвердить код' }).click());
-    expect(verifyResponse.headers()['x-action-redirect']).toContain('/reset-password');
-    await expect(owner).toHaveURL(/\/reset-password$/);
+    // The last digit sends the code by itself; the dialog shows it verified, then opens the reset page.
+    await performOwnerAction('/forgot-password', () => owner.getByLabel('Код из письма').fill(resetCode));
+    await expect(owner.getByRole('status').filter({ hasText: 'Код подтверждён' })).toBeVisible({ timeout: 15_000 });
+    await expect(owner).toHaveURL(/\/reset-password$/, { timeout: 15_000 });
     await owner.getByLabel('Новый пароль').fill(updatedPassword);
     const updateResponse = await performOwnerAction('/reset-password', () => owner.getByRole('button', { name: 'Обновить пароль' }).click());
     expect(updateResponse.headers()['x-action-redirect']).toContain('/login?password=updated');

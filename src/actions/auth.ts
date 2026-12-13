@@ -108,8 +108,8 @@ export async function verifySignupCode(_: AuthState, formData: FormData): Promis
   } catch { return { error: 'msg.auth.registerNetworkFailed' }; }
   await queueAnalyticsEvent('sign_up');
   revalidatePath('/', 'layout');
-  // Redirect outside try/catch: redirect() throws by design.
-  redirect(nextPath(formData));
+  // The dialog shows the verified code for a moment, then opens this path itself.
+  return { success: 'msg.auth.codeVerified', redirectTo: nextPath(formData) };
 }
 
 /**
@@ -148,11 +148,11 @@ export async function requestPasswordReset(_: AuthState, formData: FormData): Pr
 
 /**
  * Forgot password, step 2: verifies the emailed code on the user's own (cookie) client, which signs them in.
- * Then sets the recovery marker bound to that user and the new auth session, and redirects to the reset page.
+ * Then sets the recovery marker bound to that user and the new auth session, and answers with the reset page's path.
  */
 export async function verifyPasswordResetCode(_: AuthState, formData: FormData): Promise<AuthState> {
   const email = String(formData.get('email') || '').trim().toLowerCase();
-  const code = String(formData.get('code') || '').trim();
+  const code = String(formData.get('code') || '').replace(/\s+/g, '');
   if (!/^\S+@\S+\.\S+$/.test(email)) return { error: 'msg.auth.invalidEmail' };
   if (!code) return { error: 'msg.auth.codeRequired' };
   const supabase = await getAuthClient();
@@ -170,8 +170,8 @@ export async function verifyPasswordResetCode(_: AuthState, formData: FormData):
     (await cookies()).set(RECOVERY_COOKIE, marker, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: RECOVERY_MAX_AGE_SECONDS, secure: process.env.NODE_ENV === 'production' });
   } catch { return { error: 'msg.auth.passwordNetworkFailed' }; }
   revalidatePath('/', 'layout');
-  // Redirect outside try/catch: redirect() throws by design.
-  redirect(RECOVERY_PATH as Route);
+  // The dialog shows the verified code for a moment, then opens the new-password page itself.
+  return { success: 'msg.auth.codeVerified', redirectTo: RECOVERY_PATH };
 }
 
 type SessionClient = NonNullable<Awaited<ReturnType<typeof getAuthClient>>>;

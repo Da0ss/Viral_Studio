@@ -4,6 +4,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '@/components/locale-provider';
 import { AuthForm, EmailCodeForm } from '@/components/auth-form';
 import type { AuthState } from '@/lib/auth/types';
+import { navigateTo } from '@/lib/navigate';
+
+vi.mock('@/lib/navigate', () => ({ navigateTo: vi.fn() }));
 
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
@@ -65,9 +68,10 @@ it('forgot-password opens the code dialog over the page and sends the email with
   expect(screen.getByRole('status').textContent).toBe('Если аккаунт существует, мы отправили код на почту.');
   expect((screen.getByRole('button', { name: /Отправить ещё раз через \d+ с/ }) as HTMLButtonElement).disabled).toBe(true);
   expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('user@example.invalid');
+  // The last digit sends the code by itself.
   fireEvent.change(screen.getByLabelText('Код из письма'), { target: { value: '123456' } });
-  fireEvent.submit(screen.getByRole('button', { name: 'Подтвердить код' }).closest('form')!);
-  expect((await screen.findByRole('alert')).textContent).toBe('Код неверен или истёк. Запросите новый.');
+  expect((await screen.findByRole('alert')).textContent).toBe('Неверный код, попробуйте ещё раз');
+  expect(verifyCode).toHaveBeenCalledTimes(1);
   const sent = (verifyCode.mock.calls[0] as unknown as [AuthState, FormData])[1];
   expect([sent.get('email'), sent.get('code')]).toEqual(['user@example.invalid', '123456']);
   fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
@@ -178,8 +182,8 @@ it('opens the code dialog over the page after sign-up and sends the code with th
   expect(dialog.textContent).toContain('Письма нет? Проверьте папку «Спам».');
   expect((screen.getByRole('button', { name: /Отправить ещё раз через \d+ с/ }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.change(screen.getByLabelText('Код из письма'), { target: { value: '123456' } });
-  fireEvent.submit(screen.getByRole('button', { name: 'Подтвердить код' }).closest('form')!);
-  expect((await screen.findByText('Код неверен или истёк. Запросите новый.')).getAttribute('role')).toBe('alert');
+  expect((await screen.findByText('Неверный код, попробуйте ещё раз')).closest('[role]')?.getAttribute('role')).toBe('alert');
+  expect(verify).toHaveBeenCalledTimes(1);
   const sent = (verify.mock.calls[0] as unknown as [AuthState, FormData])[1];
   expect([sent.get('email'), sent.get('code'), sent.get('next')]).toEqual(['user@example.invalid', '123456', '/projects']);
   expect((screen.getByLabelText('Код из письма') as HTMLInputElement).value).toBe('123456');
@@ -196,4 +200,81 @@ it('closing the code dialog leaves a button that opens it again', async () => {
   expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Ввести код из письма' }));
   expect(screen.getByRole('dialog', { name: 'Подтвердите почту' })).toBeTruthy();
+});
+
+async function openSignupDialog(verify: (state: AuthState, formData: FormData) => Promise<AuthState>) {
+  const action = async (): Promise<AuthState> => ({ success: 'msg.auth.confirmEmail', code: 'confirm_email', email: 'user@example.invalid' });
+  const noop = async (): Promise<AuthState> => ({});
+  render(<LocaleProvider locale="ru"><AuthForm action={action} resendAction={noop} verifyAction={verify} submitLabel="Go" mode="register" next="/projects" /></LocaleProvider>);
+  fireEvent.submit(screen.getByRole('button', { name: 'Go' }).closest('form')!);
+  const dialog = await screen.findByRole('dialog', { name: 'Подтвердите почту' });
+  return { dialog, input: screen.getByLabelText('Код из письма') as HTMLInputElement };
+}
+
+const cellTexts = (dialog: HTMLElement) => [...dialog.querySelectorAll('.code-cells__cell')].map((cell) => cell.textContent);
+
+it('draws six cells split three and three, with a caption and the paste hint', async () => {
+  const { dialog, input } = await openSignupDialog(async () => ({}));
+  expect(dialog.textContent).toContain('ПОДТВЕРЖДЕНИЕ ПОЧТЫ');
+  expect(cellTexts(dialog)).toHaveLength(6);
+  const row = dialog.querySelector('.code-cells__row')!;
+  expect([...row.children].findIndex((child) => child.classList.contains('code-cells__dash'))).toBe(3);
+  expect(input.autocomplete).toBe('one-time-code');
+  expect(input.inputMode).toBe('numeric');
+  expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe('Можно вставить код целиком');
+  fireEvent.change(input, { target: { value: '12' } });
+  expect(cellTexts(dialog)).toEqual(['1', '2', '', '', '', '']);
+  // Backspace is the input's own: one digit less clears the last cell.
+  fireEvent.change(input, { target: { value: '1' } });
+  expect(cellTexts(dialog)).toEqual(['1', '', '', '', '', '']);
+});
+
+it('a pasted code keeps its digits only, fills every cell and is sent once', async () => {
+  const verify = vi.fn(async (): Promise<AuthState> => ({ error: 'msg.auth.codeInvalid' }));
+  const { dialog, input } = await openSignupDialog(verify);
+  fireEvent.change(input, { target: { value: ' 123-456 789' } });
+  expect(input.value).toBe('123456');
+  expect(cellTexts(dialog)).toEqual(['1', '2', '3', '4', '5', '6']);
+  await screen.findByRole('alert');
+  expect(verify).toHaveBeenCalledTimes(1);
+  expect((verify.mock.calls[0] as unknown as [AuthState, FormData])[1].get('code')).toBe('123456');
+});
+
+it('a wrong code turns the cells red until the code changes, and other errors keep their own text', async () => {
+  const verify = vi.fn(async (): Promise<AuthState> => ({ error: 'msg.auth.codeInvalid' }));
+  const { dialog, input } = await openSignupDialog(verify);
+  fireEvent.change(input, { target: { value: '111111' } });
+  await screen.findByRole('alert');
+  expect(dialog.querySelector('.code-cells--error')).toBeTruthy();
+  expect(input.getAttribute('aria-invalid')).toBe('true');
+  fireEvent.change(input, { target: { value: '2' } });
+  expect(dialog.querySelector('.code-cells--error')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  verify.mockResolvedValueOnce({ error: 'msg.auth.rateLimited' });
+  fireEvent.change(input, { target: { value: '222222' } });
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).not.toBe('Неверный код, попробуйте ещё раз');
+  expect(alert.textContent).toBeTruthy();
+});
+
+it('a verified code turns the cells green, says so and then opens the next page', async () => {
+  vi.mocked(navigateTo).mockClear();
+  const { dialog, input } = await openSignupDialog(async () => ({ success: 'msg.auth.codeVerified', redirectTo: '/projects' }));
+  fireEvent.change(input, { target: { value: '123456' } });
+  expect((await screen.findByText('Код подтверждён')).closest('[role]')?.getAttribute('role')).toBe('status');
+  expect(dialog.querySelector('.code-cells--success')).toBeTruthy();
+  expect(dialog.querySelectorAll('.code-cells__cell .ph-check')).toHaveLength(6);
+  expect((screen.getByRole('button', { name: 'Подтвердить код' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(navigateTo).not.toHaveBeenCalled();
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1000)); });
+  expect(navigateTo).toHaveBeenCalledWith('/projects');
+});
+
+it('never opens a path that leaves the site', async () => {
+  vi.mocked(navigateTo).mockClear();
+  const { dialog, input } = await openSignupDialog(async () => ({ success: 'msg.auth.codeVerified', redirectTo: '//evil.example' }));
+  fireEvent.change(input, { target: { value: '123456' } });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1000)); });
+  expect(dialog.querySelector('.code-cells--success')).toBeNull();
+  expect(navigateTo).not.toHaveBeenCalled();
 });

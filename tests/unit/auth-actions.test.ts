@@ -111,8 +111,8 @@ describe('forgot password: verify the emailed code', () => {
     expect(mocks.sessionVerifyOtp).not.toHaveBeenCalled();
   });
 
-  it('verifies the code on the session client, sets a recovery marker for the new session and redirects to the reset page', async () => {
-    await expect(verifyPasswordResetCode({}, resetForm(' Owner@Example.invalid ', ' 123456 '))).rejects.toThrow('NEXT_REDIRECT:/reset-password');
+  it('verifies the code on the session client, sets a recovery marker for the new session and answers with the reset page', async () => {
+    expect(await verifyPasswordResetCode({}, resetForm(' Owner@Example.invalid ', ' 123 456 '))).toEqual({ success: 'msg.auth.codeVerified', redirectTo: '/reset-password' });
     expect(mocks.sessionVerifyOtp).toHaveBeenCalledWith({ email: 'owner@example.invalid', token: '123456', type: 'email' });
     const [name, value, options] = mocks.cookieSet.mock.calls[0];
     expect(name).toBe('pw_recovery');
@@ -566,7 +566,7 @@ describe('sign-up: verify the emailed code', () => {
 
   it('confirms on the cookie client, signs in and opens the next page', async () => {
     mocks.sessionVerifyOtp.mockResolvedValue({ data: { user: { id: 'user' }, session: { access_token: 'x' } }, error: null });
-    await expect(verifySignupCode({}, codeForm(' New@Example.invalid ', ' 123 456 '))).rejects.toThrow('NEXT_REDIRECT:/projects');
+    expect(await verifySignupCode({}, codeForm(' New@Example.invalid ', ' 123 456 '))).toEqual({ success: 'msg.auth.codeVerified', redirectTo: '/projects' });
     expect(mocks.sessionVerifyOtp).toHaveBeenCalledWith({ email: 'new@example.invalid', token: '123456', type: 'email' });
     expect(mocks.queueEvent).toHaveBeenCalledWith('sign_up');
     expect(mocks.revalidate).toHaveBeenCalledWith('/', 'layout');
