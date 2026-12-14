@@ -2,8 +2,9 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import type { MessageKey } from '@/lib/i18n/messages';
 import { addAgencyDeliverable, addAgencyPayment, addAgencyVideoNote, deleteAgencyItem, saveAgencyDeal, setAgencyDeliverableStatus, setAgencyVideoUrl } from '@/actions/agency';
+import { AccountPicker } from '@/components/agency-account-picker';
 import { averageCheck, dealStatuses, debtOf, deliverableStatuses, packagePresets, winRate,
-  type AgencyDeal, type AgencyDealDetail, type AgencyNotice, type AgencyOrganization, type AgencySummary, type DealStatus } from '@/lib/agency';
+  type AgencyDeal, type AgencyDealDetail, type AgencyNotice, type AgencyOrganization, type AgencyPerson, type AgencySummary, type DealStatus } from '@/lib/agency';
 import { marginKzt, microUsdToUsd, percent } from '@/lib/admin-metrics';
 import { PendingButton } from '@/components/pending-button';
 
@@ -41,7 +42,7 @@ function Links({ t, list = false }: { t: Translate; list?: boolean }) {
 }
 
 /** The deal form, empty for a new deal or filled for an existing one. */
-function DealForm({ t, deal, organizations }: { t: Translate; deal?: AgencyDeal; organizations: AgencyOrganization[] }) {
+function DealForm({ t, deal, organizations, withoutStudio }: { t: Translate; deal?: AgencyDeal; organizations: AgencyOrganization[]; withoutStudio: AgencyPerson[] }) {
   return <form className="agency-form" action={saveAgencyDeal}>
     {deal ? <input type="hidden" name="dealId" value={deal.id} /> : <input type="hidden" name="requestKey" value={requestKey()} />}
     <label>{t('admin.agency.field.client')}<input name="clientName" required maxLength={120} defaultValue={deal?.clientName ?? ''} /></label>
@@ -55,13 +56,11 @@ function DealForm({ t, deal, organizations }: { t: Translate; deal?: AgencyDeal;
     </select></label>
     <label>{t('admin.agency.field.startsOn')}<input name="startsOn" type="date" defaultValue={deal?.startsOn ?? ''} /></label>
     <label>{t('admin.agency.field.deadline')}<input name="deadline" type="date" defaultValue={deal?.deadline ?? ''} /></label>
-    <label className="agency-form-wide">{t('admin.agency.field.organization')}
-      <select name="organizationId" defaultValue={deal?.organizationId ?? ''}>
-        <option value="">{t('admin.agency.field.organizationNone')}</option>
-        {organizations.map(org => <option key={org.id} value={org.id}>{org.name}</option>)}
-      </select>
+    <div className="agency-form-wide agency-form-field" role="group" aria-label={t('admin.agency.field.organization')}>
+      <span>{t('admin.agency.field.organization')}</span>
+      <AccountPicker organizations={organizations} withoutStudio={withoutStudio} defaultValue={deal?.organizationId ?? null} />
       <small>{t('admin.agency.field.organizationHint')}</small>
-    </label>
+    </div>
     <label className="agency-form-wide">{t('admin.agency.field.notes')}<textarea name="notes" rows={3} maxLength={2000} defaultValue={deal?.notes ?? ''} /></label>
     <div className="billing-actions agency-form-wide"><PendingButton className="ghost-button">{t(deal ? 'admin.agency.save' : 'admin.agency.create')}</PendingButton></div>
   </form>;
@@ -120,8 +119,8 @@ export function AgencyMetricsSection({ t, locale, state, summary, usdKztRate }: 
 }
 
 /** /admin/clients: the agency totals, the deal list with a status filter, and the new deal form. */
-export function AgencyListView({ t, locale, state, deals, summary, organizations, filter, notice }: {
-  t: Translate; locale: string; state: AgencyState; deals: AgencyDeal[]; summary: AgencySummary | null; organizations: AgencyOrganization[];
+export function AgencyListView({ t, locale, state, deals, summary, organizations, withoutStudio = [], filter, notice }: {
+  t: Translate; locale: string; state: AgencyState; deals: AgencyDeal[]; summary: AgencySummary | null; organizations: AgencyOrganization[]; withoutStudio?: AgencyPerson[];
   filter: DealStatus | null; notice: AgencyNotice | null;
 }) {
   const { int, kzt, date } = formats(locale);
@@ -176,15 +175,15 @@ export function AgencyListView({ t, locale, state, deals, summary, organizations
     <section className="metrics-section">
       <details className="agency-new" open={deals.length === 0}>
         <summary>{t('admin.agency.new')}</summary>
-        <DealForm t={t} organizations={organizations} />
+        <DealForm t={t} organizations={organizations} withoutStudio={withoutStudio} />
       </details>
     </section>
   </main>;
 }
 
 /** /admin/clients/[id]: one deal with its money, its videos and the edit form. */
-export function AgencyDealView({ t, locale, deal, organizations, notice, usdKztRate }: {
-  t: Translate; locale: string; deal: AgencyDealDetail; organizations: AgencyOrganization[]; notice: AgencyNotice | null; usdKztRate: number | null;
+export function AgencyDealView({ t, locale, deal, organizations, withoutStudio = [], notice, usdKztRate }: {
+  t: Translate; locale: string; deal: AgencyDealDetail; organizations: AgencyOrganization[]; withoutStudio?: AgencyPerson[]; notice: AgencyNotice | null; usdKztRate: number | null;
 }) {
   const { int, kzt, usd, date, time } = formats(locale);
   const debt = debtOf(deal);
@@ -286,7 +285,7 @@ export function AgencyDealView({ t, locale, deal, organizations, notice, usdKztR
     <section className="metrics-section">
       <details className="agency-new">
         <summary>{t('admin.agency.edit')}</summary>
-        <DealForm t={t} deal={deal} organizations={organizations} />
+        <DealForm t={t} deal={deal} organizations={organizations} withoutStudio={withoutStudio} />
       </details>
     </section>
 

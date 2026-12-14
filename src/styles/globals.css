@@ -615,6 +615,18 @@ h1.skeleton-head .skeleton--title { display: block; width: min(560px, 86%); heig
 .agency-form textarea { resize: vertical; }
 .agency-form small { font-weight: 400; color: var(--muted); }
 .agency-form-wide { grid-column: 1 / -1; }
+.agency-form-field { display: grid; gap: 6px; font-size: 14px; font-weight: 700; }
+.agency-account-picker { position: relative; display: grid; gap: 8px; font-weight: 400; }
+.agency-account-current { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); font-size: 15px; }
+.agency-account-current > span, .agency-account-results li { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.agency-account-results { position: absolute; top: 100%; left: 0; right: 0; z-index: 20; max-height: 340px; overflow-y: auto; margin-top: 2px; background: #fff; border: 1px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); }
+.agency-account-results ul { list-style: none; margin: 0; padding: 0; }
+.agency-account-results [role=option] { padding: 8px 10px; cursor: pointer; border-bottom: 1px solid var(--line); }
+.agency-account-results [role=option].is-active, .agency-account-results [role=option]:hover { background: var(--lime); }
+.agency-account-results [role=option][aria-selected=true] strong::after { content: ' ✓'; }
+.agency-account-note { margin: 0; padding: 8px 10px; color: var(--muted); font-size: 13px; }
+.agency-account-nostudio { border-top: 1px solid var(--ink); }
+.agency-account-nostudio li { padding: 4px 10px 8px; color: var(--muted); font-size: 14px; }
 .agency-new { margin-top: 24px; }
 .agency-new > summary { cursor: pointer; font-weight: 700; }
 .agency-items { list-style: none; margin: 0; padding: 0; }

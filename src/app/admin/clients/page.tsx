@@ -4,6 +4,7 @@ import { getBillingAdminAccess } from '@/lib/billing-admin-auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getServerTranslator } from '@/lib/i18n/server';
 import { isDealStatus, parseAgencyNotice, parseOverview } from '@/lib/agency';
+import { loadAccountDirectory } from '@/lib/agency-accounts';
 import { AgencyListView, type AgencyState } from '@/components/admin-agency-view';
 
 export const dynamic = 'force-dynamic';
@@ -20,8 +21,10 @@ export default async function AgencyClientsPage({ searchParams }: { searchParams
 
   let state: AgencyState = 'ok';
   let data: unknown = null;
+  let admin: ReturnType<typeof createAdminClient> | null = null;
   try {
-    const { data: overview, error } = await createAdminClient({ requestTimeoutMs: 8_000 }).rpc('admin_agency_overview');
+    admin = createAdminClient({ requestTimeoutMs: 8_000 });
+    const { data: overview, error } = await admin.rpc('admin_agency_overview');
     if (isMissingFunction(error)) state = 'notReady';
     else if (error || !overview) state = 'failed';
     data = overview;
@@ -29,7 +32,8 @@ export default async function AgencyClientsPage({ searchParams }: { searchParams
     state = 'failed';
   }
   const overview = state === 'ok' ? parseOverview(data) : null;
+  const accounts = overview && admin ? await loadAccountDirectory(admin, overview.organizations, overview.deals) : { organizations: [], withoutStudio: [] };
   return <AgencyListView t={t} locale={locale} state={state}
-    deals={overview?.deals ?? []} summary={overview?.summary ?? null} organizations={overview?.organizations ?? []}
+    deals={overview?.deals ?? []} summary={overview?.summary ?? null} organizations={accounts.organizations} withoutStudio={accounts.withoutStudio}
     filter={isDealStatus(query.status) ? query.status : null} notice={parseAgencyNotice(query.msg)} />;
 }
