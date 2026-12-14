@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildAccountDirectory, filterOrganizations, filterPeople, normalizeSearch, parseDeal, type AgencyDeal } from '@/lib/agency';
+import { accountTitle, buildAccountDirectory, filterOrganizations, filterPeople, normalizeSearch, parseDeal, type AgencyDeal } from '@/lib/agency';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: vi.fn() }));
@@ -20,28 +20,34 @@ const profiles = [
   { id: helper, name: 'Адина', email: 'helper@salon.example' },
   { id: loner, name: 'Пользователь', email: 'adina.client@mail.example' },
 ];
+const projects = [{ organization_id: salon, name: 'ИП Адина' }, { organization_id: salon, name: ' ' }];
 const deal = parseDeal({ id: '9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a', status: 'done', client_name: 'ИП «Ёлка»', organization_id: studio }) as AgencyDeal;
 
 describe('account directory', () => {
   it('adds members owner first, hides the default profile name and keeps users without a studio apart', () => {
-    const directory = buildAccountDirectory(orgs, members, profiles, [deal]);
+    const directory = buildAccountDirectory(orgs, members, profiles, [deal], projects);
+    expect(directory.organizations[0].projectNames).toEqual(['ИП Адина']);
+    expect(accountTitle(directory.organizations[0])).toBe('ИП Адина');
+    expect(accountTitle(directory.organizations[1])).toBe('Моя студия');
     expect(directory.organizations[0].people).toEqual([
       { name: null, email: 'owner@salon.example' },
       { name: 'Адина', email: 'helper@salon.example' },
     ]);
-    expect(directory.organizations[1]).toEqual({ id: studio, name: 'Моя студия', people: [], clientNames: ['ИП «Ёлка»'] });
+    expect(directory.organizations[1]).toEqual({ id: studio, name: 'Моя студия', projectNames: [], people: [], clientNames: ['ИП «Ёлка»'] });
     expect(directory.withoutStudio).toEqual([{ name: null, email: 'adina.client@mail.example' }]);
   });
 
-  it('finds a studio by its name, a member email or name, or a client name from a linked deal', () => {
-    const { organizations, withoutStudio } = buildAccountDirectory(orgs, members, profiles, [deal]);
+  it('finds a studio by its name, a project name, a member email or name, or a client name from a linked deal', () => {
+    const { organizations, withoutStudio } = buildAccountDirectory(orgs, members, profiles, [deal], projects);
     const names = (q: string) => filterOrganizations(organizations, q).map(o => o.name);
     expect(names('beauty lab')).toEqual(['Beauty Lab Almaty']);
     expect(names('owner@salon')).toEqual(['Beauty Lab Almaty']);
     expect(names('адина')).toEqual(['Beauty Lab Almaty']);
+    expect(names('ИП Адина')).toEqual(['Beauty Lab Almaty']);
     expect(names('ип елка')).toEqual(['Моя студия']);
     expect(names('')).toHaveLength(2);
     expect(names('ИП Адина ООО')).toEqual([]);
+    expect(names('ип')).toEqual(['Beauty Lab Almaty', 'Моя студия']);
     expect(filterPeople(withoutStudio, 'adina')).toEqual([{ name: null, email: 'adina.client@mail.example' }]);
     expect(filterPeople(withoutStudio, '')).toEqual([]);
   });
@@ -51,12 +57,15 @@ describe('account directory', () => {
   });
 
   it('keeps the studio names alone when profiles cannot be read', async () => {
-    const failing = { from: () => ({ select: () => ({ limit: async () => ({ data: null, error: { code: '42501' } }) }) }) };
+    const query = (result: unknown) => { const q = { order: () => q, limit: async () => result }; return q; };
+    const failing = { from: () => ({ select: () => query({ data: null, error: { code: '42501' } }) }) };
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(await loadAccountDirectory(failing as never, orgs, [])).toEqual({ organizations: orgs, withoutStudio: [] });
-    const working = { from: (table: string) => ({ select: () => ({ limit: async () => ({ data: table === 'profiles' ? profiles : members, error: null }) }) }) };
+    const rows: Record<string, unknown[]> = { profiles, organization_members: members, projects };
+    const working = { from: (table: string) => ({ select: () => query({ data: rows[table], error: null }) }) };
     const directory = await loadAccountDirectory(working as never, orgs, []);
     expect(directory.organizations[0].people).toHaveLength(2);
     expect(directory.withoutStudio).toHaveLength(1);
+    expect(directory.organizations[0].projectNames).toEqual(['ИП Адина']);
   });
 });

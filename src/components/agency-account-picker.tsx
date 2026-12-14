@@ -2,15 +2,23 @@
 
 import { useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { useI18n } from '@/components/locale-provider';
-import { filterOrganizations, filterPeople, type AgencyOrganization, type AgencyPerson } from '@/lib/agency';
+import { accountTitle, filterOrganizations, filterPeople, type AgencyOrganization, type AgencyPerson } from '@/lib/agency';
 
 const shownLimit = 50;
 
 const personLine = (person: AgencyPerson) => (person.name ? `${person.name} · ${person.email}` : person.email);
 
+/** The studio name, when the title shows project names instead, and the members' emails. */
+function AccountDetails({ org }: { org: AgencyOrganization }) {
+  const { t } = useI18n();
+  const parts = [org.projectNames?.length ? t('admin.agency.account.studio', { name: org.name }) : '', (org.people ?? []).map(personLine).join(', ')].filter(Boolean);
+  return parts.length ? <small>{parts.join(' · ')}</small> : null;
+}
+
 /**
- * The «Аккаунт в PopLab» field of the deal form. The team searches by studio name, a member's name or email, or the
- * client name of an earlier deal, and picks a studio; the form sends its id as organizationId. Users who have no
+ * The «Аккаунт в PopLab» field of the deal form. Each row shows the studio's project names first, since the team names
+ * projects after the client, then the studio and its members. The team searches by any of these or by the client name
+ * of an earlier deal, and picks a studio; the form sends its id as organizationId. Users who have no
  * studio are shown apart and cannot be picked, because a deal links to a studio.
  */
 export function AccountPicker({ organizations, withoutStudio, defaultValue }: {
@@ -46,7 +54,7 @@ export function AccountPicker({ organizations, withoutStudio, defaultValue }: {
     <input type="hidden" name="organizationId" value={selectedId} />
     <div className="agency-account-current" aria-live="polite">
       {selected
-        ? <><span><strong>{selected.name}</strong>{selected.people?.[0] && <small>{selected.people.map(personLine).join(', ')}</small>}</span>
+        ? <><span><strong>{accountTitle(selected)}</strong><AccountDetails org={selected} /></span>
           <button type="button" className="text-button" onClick={() => setSelectedId('')}>{t('admin.agency.account.unlink')}</button></>
         : <span>{t('admin.agency.field.organizationNone')}</span>}
     </div>
@@ -60,8 +68,8 @@ export function AccountPicker({ organizations, withoutStudio, defaultValue }: {
         {shown.map((org, index) => <li key={org.id} id={`${id}-opt-${org.id}`} role="option" aria-selected={org.id === selectedId}
           className={index === active ? 'is-active' : undefined}
           onMouseDown={event => event.preventDefault()} onClick={() => pick(org)} onMouseEnter={() => setActive(index)}>
-          <strong>{org.name}</strong>
-          {org.people?.length ? <small>{org.people.map(personLine).join(', ')}</small> : null}
+          <strong>{accountTitle(org)}</strong>
+          <AccountDetails org={org} />
           {org.clientNames?.length ? <small>{t('admin.agency.account.fromDeals', { names: org.clientNames.join(', ') })}</small> : null}
         </li>)}
       </ul>

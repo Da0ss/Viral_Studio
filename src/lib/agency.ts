@@ -30,10 +30,10 @@ export type AgencyDealDetail = AgencyDeal & { payments: AgencyPayment[]; deliver
 /** A PopLab user as the account picker shows them. `name` is left out when the profile keeps the default placeholder. */
 export type AgencyPerson = { name: string | null; email: string };
 /**
- * A studio a deal can be linked to. `people` are its members, `clientNames` the client names of deals already linked to it,
- * so a repeat client is found by the name from an earlier contract. Both are filled only on the admin deal pages.
+ * A studio a deal can be linked to. `projectNames` are its projects, which the team names after the client, `people` its
+ * members, `clientNames` the client names of deals already linked to it. All three are filled only on the admin deal pages.
  */
-export type AgencyOrganization = { id: string; name: string; people?: AgencyPerson[]; clientNames?: string[] };
+export type AgencyOrganization = { id: string; name: string; projectNames?: string[]; people?: AgencyPerson[]; clientNames?: string[] };
 /** What the account picker searches: the studios, and users who have no studio yet and so cannot be linked. */
 export type AgencyAccountDirectory = { organizations: AgencyOrganization[]; withoutStudio: AgencyPerson[] };
 export type AgencySummary = {
@@ -249,7 +249,7 @@ const personOf = (row: Row): AgencyPerson | null => {
  * Joins the studios with their members' profiles and with the client names of the deals linked to them.
  * Members are listed owner first. Users who belong to no studio come back apart, because a deal links to a studio.
  */
-export function buildAccountDirectory(organizations: AgencyOrganization[], members: unknown[], profiles: unknown[], deals: AgencyDeal[]): AgencyAccountDirectory {
+export function buildAccountDirectory(organizations: AgencyOrganization[], members: unknown[], profiles: unknown[], deals: AgencyDeal[], projects: unknown[] = []): AgencyAccountDirectory {
   const people = new Map<string, AgencyPerson>();
   for (const row of profiles.map(obj)) { const person = personOf(row); if (isUuid(str(row.id)) && person) people.set(str(row.id), person); }
   const rank = (role: unknown) => (role === 'owner' ? 0 : role === 'admin' ? 1 : 2);
@@ -263,6 +263,14 @@ export function buildAccountDirectory(organizations: AgencyOrganization[], membe
     list.push({ person, rank: rank(row.role) });
     byOrg.set(str(row.organization_id), list);
   }
+  const projectNames = new Map<string, Set<string>>();
+  for (const row of projects.map(obj)) {
+    const name = str(row.name).trim();
+    if (!name) continue;
+    const names = projectNames.get(str(row.organization_id)) ?? new Set<string>();
+    names.add(name);
+    projectNames.set(str(row.organization_id), names);
+  }
   const clientNames = new Map<string, Set<string>>();
   for (const deal of deals) {
     if (!deal.organizationId || !deal.clientName.trim()) continue;
@@ -273,6 +281,7 @@ export function buildAccountDirectory(organizations: AgencyOrganization[], membe
   return {
     organizations: organizations.map(org => ({
       ...org,
+      projectNames: [...(projectNames.get(org.id) ?? [])],
       people: (byOrg.get(org.id) ?? []).sort((a, b) => a.rank - b.rank || a.person.email.localeCompare(b.person.email)).map(m => m.person),
       clientNames: [...(clientNames.get(org.id) ?? [])],
     })),
@@ -284,9 +293,9 @@ export function buildAccountDirectory(organizations: AgencyOrganization[], membe
 /** Lower case, ё as е, quotes and extra spaces dropped, so «ИП Адина» and "ип адина" match. */
 export const normalizeSearch = (value: string) => value.toLocaleLowerCase('ru').replace(/ё/g, 'е').replace(/[«»"'`]/g, '').replace(/\s+/g, ' ').trim();
 
-const searchTextOf = (org: AgencyOrganization) => normalizeSearch([org.name, ...(org.clientNames ?? []), ...(org.people ?? []).flatMap(p => [p.name ?? '', p.email])].join(' '));
+const searchTextOf = (org: AgencyOrganization) => normalizeSearch([org.name, ...(org.projectNames ?? []), ...(org.clientNames ?? []), ...(org.people ?? []).flatMap(p => [p.name ?? '', p.email])].join(' '));
 
-/** Studios whose name, member name or email, or linked client name holds every word of the query. */
+/** Studios whose name, project name, member name or email, or linked client name holds every word of the query. */
 export function filterOrganizations(organizations: AgencyOrganization[], query: string): AgencyOrganization[] {
   const words = normalizeSearch(query).split(' ').filter(Boolean);
   if (!words.length) return organizations;
@@ -299,3 +308,6 @@ export function filterPeople(people: AgencyPerson[], query: string): AgencyPerso
   if (!words.length) return [];
   return people.filter(p => { const text = normalizeSearch(`${p.name ?? ''} ${p.email}`); return words.every(word => text.includes(word)); });
 }
+
+/** What the picker shows first for a studio: its project names, or the studio name when it has no projects. */
+export const accountTitle = (org: AgencyOrganization) => (org.projectNames?.length ? org.projectNames.join(', ') : org.name);
