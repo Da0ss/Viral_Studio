@@ -6,8 +6,9 @@ import { approveKaspiRequest, rejectKaspiRequest, undoKaspiDecision } from '@/ac
 
 export interface PendingRequest { id: string; reference: string; user_email: string | null; plan: string; amount_kzt: number; created_at: string;
   receipt_count: number; last_receipt_id: string | null; last_comment: string | null; purged_count?: number }
-export interface Decision extends Omit<PendingRequest, 'created_at' | 'receipt_count' | 'last_receipt_id' | 'last_comment' | 'purged_count'> {
-  status: 'approved' | 'rejected'; decided_at: string; decided_by: string | null; period_end: string | null; can_undo: boolean;
+/** A Kaspi decision, or a subscription granted by hand: then `reference` is null and it cannot be undone. */
+export interface Decision extends Omit<PendingRequest, 'reference' | 'created_at' | 'receipt_count' | 'last_receipt_id' | 'last_comment' | 'purged_count'> {
+  reference: string | null; status: 'approved' | 'rejected'; decided_at: string; decided_by: string | null; period_end: string | null; can_undo: boolean;
 }
 
 export interface InboxItem { id: string; reference: string; user_email: string | null; plan: string; amount_kzt: number; status: 'pending' | 'approved' | 'rejected';
@@ -74,7 +75,7 @@ export function BillingAdminView({ t, locale, inbox, inboxFailed, requests, deci
     {notice && noticeText && <div className={`billing-notice ${noticeOk ? 'ok' : 'error'}`} role={noticeOk ? 'status' : 'alert'}>
       <p>{noticeText}</p>
       <div>
-        {noticeUndo && <RequestForm action={undoKaspiDecision} request={noticeUndo} className="ghost-button" label={t('admin.billing.undo')} />}
+        {noticeUndo && <RequestForm action={undoKaspiDecision} request={{ ...noticeUndo, reference: notice.reference }} className="ghost-button" label={t('admin.billing.undo')} />}
         <Link className="text-button" href="/admin/billing">{t('admin.billing.dismiss')}</Link>
       </div>
     </div>}
@@ -119,10 +120,10 @@ export function BillingAdminView({ t, locale, inbox, inboxFailed, requests, deci
       {recentFailed && <p className="auth-message error" role="alert">{t('msg.billing.unavailable')}</p>}
       <div className="migration-list">
         {decisions.map(decision => <article key={decision.id}>
-          <b>{decision.reference} · {kzt(decision.amount_kzt)} ₸ · {planName(decision.plan)} · {t(decision.status === 'approved' ? 'admin.billing.statusApproved' : 'admin.billing.statusRejected')}</b>
+          <b>{decision.reference ? `${decision.reference} · ` : ''}{kzt(decision.amount_kzt)} ₸ · {planName(decision.plan)} · {t(decision.status === 'approved' ? 'admin.billing.statusApproved' : 'admin.billing.statusRejected')}</b>
           <span>{decision.user_email ?? '—'} · {format.format(new Date(decision.decided_at))}{decision.period_end ? ` · ${t('admin.billing.until', { date: day.format(new Date(decision.period_end)) })}` : ''}</span>
-          {decision.can_undo && <div className="billing-actions">
-            <RequestForm action={undoKaspiDecision} request={decision} className="ghost-button" label={t('admin.billing.undo')} />
+          {decision.can_undo && decision.reference && <div className="billing-actions">
+            <RequestForm action={undoKaspiDecision} request={{ ...decision, reference: decision.reference }} className="ghost-button" label={t('admin.billing.undo')} />
           </div>}
         </article>)}
       </div>

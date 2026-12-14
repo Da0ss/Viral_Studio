@@ -11,6 +11,10 @@ export interface MetricsSummary {
   models: ModelMetrics[];
   kaspi: { pending: number; approved: number; rejected: number; createdToday: number; revenueTotal: number; revenueToday: number; revenueMonth: number;
     avgDecisionSeconds: number | null };
+  /** Subscriptions granted by hand (paid outside the Kaspi request flow). */
+  manual: { grants: number; revenueTotal: number; revenueToday: number; revenueMonth: number };
+  /** Kaspi requests plus manual grants. */
+  revenue: { total: number; today: number; month: number };
   subscriptions: { active: number; expiring7d: number; mrrKzt: number; byPlan: PlanCount[] };
   funnel: { registered: number; confirmed: number; withProject: number; withVideo: number; paid: number };
   emails: { sent: number; queued: number; failed: number };
@@ -34,6 +38,7 @@ export function parseSummary(raw: unknown): MetricsSummary {
   const root = asRow(raw);
   const u = asRow(root.users); const j = asRow(root.jobs); const k = asRow(root.kaspi);
   const s = asRow(root.subscriptions); const f = asRow(root.funnel); const e = asRow(root.emails);
+  const g = asRow(root.manual); const r = asRow(root.revenue);
   return {
     users: { total: num(u.total), newToday: num(u.new_today), new7d: num(u.new_7d), new30d: num(u.new_30d), active7d: num(u.active_7d), active30d: num(u.active_30d), confirmed: num(u.confirmed) },
     jobs: { total: num(j.total), today: num(j.today), thisMonth: num(j.this_month), queued: num(j.queued), running: num(j.running), completed: num(j.completed),
@@ -44,6 +49,13 @@ export function parseSummary(raw: unknown): MetricsSummary {
     }),
     kaspi: { pending: num(k.pending), approved: num(k.approved), rejected: num(k.rejected), createdToday: num(k.created_today), revenueTotal: num(k.revenue_total),
       revenueToday: num(k.revenue_today), revenueMonth: num(k.revenue_month), avgDecisionSeconds: numOrNull(k.avg_decision_seconds) },
+    manual: { grants: num(g.grants), revenueTotal: num(g.revenue_total), revenueToday: num(g.revenue_today), revenueMonth: num(g.revenue_month) },
+    // Before migration 20261214050000 there is no 'revenue' object: fall back to Kaspi plus grants.
+    revenue: {
+      total: r.total === undefined ? num(k.revenue_total) + num(g.revenue_total) : num(r.total),
+      today: r.today === undefined ? num(k.revenue_today) + num(g.revenue_today) : num(r.today),
+      month: r.month === undefined ? num(k.revenue_month) + num(g.revenue_month) : num(r.month),
+    },
     subscriptions: { active: num(s.active), expiring7d: num(s.expiring_7d), mrrKzt: num(s.mrr_kzt),
       byPlan: (Array.isArray(s.by_plan) ? s.by_plan : []).map(item => { const p = asRow(item); return { plan: text(p.plan, '—'), provider: text(p.provider, '—'), count: num(p.count) }; }) },
     funnel: { registered: num(f.registered), confirmed: num(f.confirmed), withProject: num(f.with_project), withVideo: num(f.with_video), paid: num(f.paid) },

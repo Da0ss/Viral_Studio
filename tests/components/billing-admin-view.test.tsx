@@ -85,3 +85,11 @@ it('shows the purged-receipt text instead of "No receipt yet" and no link', () =
   expect(screen.queryByText(translate('en', 'admin.billing.receiptNone'))).toBeNull();
   expect(screen.queryByRole('link', { name: translate('en', 'admin.billing.receiptOpen') })).toBeNull();
 });
+
+it('lists a subscription granted by hand like a confirmed decision, without a reference or undo', () => {
+  render(<BillingAdminView t={t} locale="en" inbox={[]} inboxFailed={false} requests={[]} error={false} notice={null} recentFailed={false} conflicts={[]} conflictsFailed={false}
+    decisions={[{ id: 'g1', reference: null, user_email: 'client@example.invalid', plan: 'pro', amount_kzt: 5000, status: 'approved', decided_at: '2026-12-14T04:36:58Z', decided_by: null, period_end: '2027-01-14T04:36:58Z', can_undo: false }]} />);
+  expect(screen.getByText(/client@example\.invalid/)).toBeTruthy();
+  expect(screen.queryByText(/null/)).toBeNull();
+  expect(screen.queryByRole('button', { name: t('admin.billing.undo') })).toBeNull();
+});
