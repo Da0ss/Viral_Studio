@@ -54,7 +54,7 @@ export default async function CreatePage({ searchParams }: { searchParams: Promi
   if (!projects.length) redirect('/onboarding');
   const starter = parseStarterNiche(params.start) ?? undefined;
   const reusePrompt = await getReusePrompt(params.from);
-  // The free plan covers the first video; say so until the user has made one.
+  // Until a Free user has made a video, remind them that Free gives 3 videos every month.
   const firstVideo = billing?.plan === 'free' && billing.generationsUsed === 0 && recent.length === 0;
   const plan = billing ? {
     generationsLeft: billing.generationLimit === null ? null : Math.max(0, billing.generationLimit - billing.generationsUsed),
