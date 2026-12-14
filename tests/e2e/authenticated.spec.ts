@@ -166,7 +166,7 @@ test('two real Auth users create a project, share media/chat, and receive privat
     await owner.getByRole('button', { name: 'Салон красоты' }).click();
     await expect(owner).toHaveURL(/\/create\?start=salon$/, { timeout: 15_000 });
     await expect(owner.locator('#create-idea')).toHaveValue(/окрашивание/);
-    await expect(owner.getByText('Первый ролик бесплатный')).toBeVisible();
+    await expect(owner.getByText('3 ролика каждый месяц бесплатно', { exact: true })).toBeVisible();
     // Onboarding created the studio "Моя студия". Fixture cleanup finds organizations by name, so rename it.
     const { data: ownerProfile, error: ownerProfileError } = await admin!.from('profiles').select('id').eq('email', ownerEmail!).single();
     expect(ownerProfileError).toBeNull();
