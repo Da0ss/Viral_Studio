@@ -26,6 +26,9 @@ describe('admin metrics parsing', () => {
     expect(parsed.jobs.spendTotal).toBe(3_450_000);
     expect(parsed.users.total).toBe(39);
     expect(parsed.subscriptions.byPlan).toEqual([{ plan: 'pro', provider: 'kaspi', count: 1 }]);
+    expect(parsed.revenue).toEqual({ total: 25000, today: 0, month: 25000 });
+    expect(parseSummary({ ...summary, manual: { grants: 1, revenue_total: 5000, revenue_today: 5000, revenue_month: 5000 }, revenue: { total: 30000, today: 5000, month: 30000 } }).revenue)
+      .toEqual({ total: 30000, today: 5000, month: 30000 });
     const empty = parseSummary(null);
     expect(empty.users.total).toBe(0);
     expect(empty.jobs.avgSeconds).toBeNull();

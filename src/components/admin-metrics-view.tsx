@@ -59,8 +59,8 @@ export function AdminMetricsView({ t, locale, state, summary, daily, generatedAt
     </main>;
   }
 
-  const { users, jobs, kaspi, subscriptions, funnel, emails, models } = summary;
-  const margin = marginKzt(kaspi.revenueMonth, jobs.spendMonth, usdKztRate);
+  const { users, jobs, kaspi, revenue, subscriptions, funnel, emails, models } = summary;
+  const margin = marginKzt(revenue.month, jobs.spendMonth, usdKztRate);
   const perVideo = jobs.completed > 0 ? Math.round(jobs.spendTotal / jobs.completed) : null;
   const funnelSteps: { key: MessageKey; value: number }[] = [
     { key: 'admin.metrics.funnel.registered', value: funnel.registered },
@@ -82,8 +82,8 @@ export function AdminMetricsView({ t, locale, state, summary, daily, generatedAt
         <p>{t('admin.metrics.card.videosHint', { today: int.format(jobs.today), month: int.format(jobs.thisMonth) })}</p></article>
       <article className="metrics-card"><h2>{t('admin.metrics.card.kaspi')}</h2><strong>{int.format(kaspi.pending + kaspi.approved + kaspi.rejected)}</strong>
         <p>{t('admin.metrics.card.kaspiHint', { pending: int.format(kaspi.pending), approved: int.format(kaspi.approved), rejected: int.format(kaspi.rejected) })}</p></article>
-      <article className="metrics-card"><h2>{t('admin.metrics.card.revenue')}</h2><strong>{kzt(kaspi.revenueMonth)}</strong>
-        <p>{t('admin.metrics.card.revenueHint', { today: kzt(kaspi.revenueToday), total: kzt(kaspi.revenueTotal) })}</p></article>
+      <article className="metrics-card"><h2>{t('admin.metrics.card.revenue')}</h2><strong>{kzt(revenue.month)}</strong>
+        <p>{t('admin.metrics.card.revenueHint', { today: kzt(revenue.today), total: kzt(revenue.total) })}</p></article>
       <article className="metrics-card"><h2>{t('admin.metrics.card.spend')}</h2><strong>{usd(jobs.spendMonth)}</strong>
         <p>{t('admin.metrics.card.spendHint', { today: usd(jobs.spendToday), total: usd(jobs.spendTotal) })}</p></article>
       <article className="metrics-card metrics-card-wide"><h2>{t('admin.metrics.card.margin')}</h2>
