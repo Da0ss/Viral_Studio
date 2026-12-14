@@ -11,7 +11,7 @@ const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string | 
 const salon = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 const studio = '0b8f5a4e-2c1d-4e8a-9f3b-6a7c8d9e0f11';
 const organizations = [
-  { id: salon, name: 'Beauty Lab Almaty', people: [{ name: null, email: 'owner@salon.example' }], clientNames: [] },
+  { id: salon, name: 'Beauty Lab Almaty', projectNames: ['ИП Адина'], people: [{ name: null, email: 'owner@salon.example' }], clientNames: [] },
   { id: studio, name: 'Моя студия', people: [{ name: null, email: 'other@mail.example' }], clientNames: [] },
 ];
 const renderPicker = (defaultValue: string | null = null) => render(<LocaleProvider locale="ru"><form>
@@ -30,6 +30,17 @@ it('finds a studio by a member email and sends its id with the form', () => {
   fireEvent.click(options[0]);
   expect(hidden().value).toBe(studio);
   expect(screen.getByText('Моя студия')).toBeTruthy();
+});
+
+it('shows the project name first and finds the studio by it', () => {
+  renderPicker();
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'ип адина' } });
+  const options = screen.getAllByRole('option');
+  expect(options).toHaveLength(1);
+  expect(options[0].querySelector('strong')!.textContent).toBe('ИП Адина');
+  expect(options[0].textContent).toContain(t('admin.agency.account.studio', { name: 'Beauty Lab Almaty' }));
+  fireEvent.click(options[0]);
+  expect(hidden().value).toBe(salon);
 });
 
 it('picks the highlighted studio with Enter and unlinks it', () => {
