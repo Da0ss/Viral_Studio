@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { getPlan } from '@/lib/billing-plans';
 import { dictionaries, isMessageKey, translateMessage } from '@/lib/i18n/messages';
 
 function sourceFiles(dir: string): string[] {
@@ -30,5 +31,25 @@ describe('i18n dictionaries', () => {
     expect(translateMessage('kk', 'msg.auth.invalidCredentials')).toBe('Email немесе құпиясөз қате.');
     expect(translateMessage('ru', 'msg.auth.invalidCredentials')).toBe('Email или пароль указаны неверно.');
     expect(translateMessage('en', 'plain text')).toBe('plain text');
+  });
+});
+
+describe('free plan promise', () => {
+  // Free gives a number of videos every month (private.billing_plans). No text may promise only one free video.
+  const freeLimit = String(getPlan('free').generationLimit);
+  const oneFree = /first video is free|перв\S* ролик\S* бесплатн|алғашқы ролик тегін/i;
+
+  it('never says that only the first video is free', () => {
+    for (const dictionary of Object.values(dictionaries)) {
+      expect(Object.values(dictionary).filter((text) => oneFree.test(String(text)))).toEqual([]);
+    }
+  });
+
+  it('states the Free monthly limit wherever the free videos are promised', () => {
+    for (const dictionary of Object.values(dictionaries)) {
+      for (const key of ['auth.register.subtitle', 'onboarding.questionSubtitle', 'generation.firstFree', 'generation.afterFirstPlans', 'pricing.subtitle'] as const) {
+        expect(dictionary[key]).toContain(freeLimit);
+      }
+    }
   });
 });

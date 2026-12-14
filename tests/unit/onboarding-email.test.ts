@@ -55,6 +55,14 @@ describe('onboarding email content', () => {
     expect(renderOnboardingEmail('kk', 'https://app.test', 'u').subject).not.toBe(ru.subject);
   });
 
+  it('promises the Free monthly videos, not a single free video, in every locale', () => {
+    for (const locale of ['ru', 'en', 'kk'] as const) {
+      const { text } = renderOnboardingEmail(locale, 'https://app.test', 'u');
+      expect(text).toContain('3');
+      expect(text).not.toMatch(/first video is free|перв\S* ролик\S* бесплатн|алғашқы ролик тегін/i);
+    }
+  });
+
   it('signs unsubscribe links and rejects a wrong token or user', () => {
     const token = unsubscribeToken(userA)!;
     expect(verifyUnsubscribeToken(userA, token)).toBe(true);

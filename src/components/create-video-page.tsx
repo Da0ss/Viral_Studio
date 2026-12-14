@@ -15,7 +15,7 @@ interface EnqueueResponse { jobId?: unknown; error?: unknown }
 interface AdvanceResponse { status?: unknown }
 
 const pricedModels = videoModels.filter(model => model.priced);
-// Kling is the cheapest model and the one on Free, so the first (free) video uses it unless the user picks another.
+// Kling is the cheapest model and the one on Free, so the first video uses it unless the user picks another.
 const defaultModel = pricedModels.find(model => model.id === 'kling')?.id ?? pricedModels[0]?.id ?? '';
 
 // Style is sent as a short English hint after the user's own text: the generate API takes only a prompt.
