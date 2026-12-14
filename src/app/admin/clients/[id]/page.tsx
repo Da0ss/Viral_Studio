@@ -4,6 +4,7 @@ import { getBillingAdminAccess } from '@/lib/billing-admin-auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getServerTranslator } from '@/lib/i18n/server';
 import { parseAgencyNotice, parseDealDetail, parseOverview } from '@/lib/agency';
+import { loadAccountDirectory } from '@/lib/agency-accounts';
 import { parseUsdKztRate } from '@/lib/admin-metrics';
 import { AgencyDealView } from '@/components/admin-agency-view';
 import { isUuid } from '@/lib/uuid';
@@ -26,6 +27,8 @@ export default async function AgencyDealPage({ params, searchParams }: { params:
   if (deal.error) throw new Error('Agency deal load failed');
   const detail = parseDealDetail(deal.data);
   if (!detail) notFound();
-  return <AgencyDealView t={t} locale={locale} deal={detail} organizations={overview.error ? [] : parseOverview(overview.data).organizations}
+  const parsed = overview.error ? null : parseOverview(overview.data);
+  const accounts = parsed ? await loadAccountDirectory(admin, parsed.organizations, parsed.deals) : { organizations: [], withoutStudio: [] };
+  return <AgencyDealView t={t} locale={locale} deal={detail} organizations={accounts.organizations} withoutStudio={accounts.withoutStudio}
     notice={parseAgencyNotice(query.msg)} usdKztRate={parseUsdKztRate(process.env.ADMIN_METRICS_USD_KZT)} />;
 }
